@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { MultiSelect } from '../../components/MultiSelect'
-import { formatMoney } from '../../lib/format'
+import { formatMoneyWhole } from '../../lib/format'
 import { parseBackup, useRealEstate } from '../../lib/realEstateStore'
 import { cashFlowTotals } from '../../lib/roi'
 import type { ID } from '../../types/realEstate'
@@ -138,8 +138,8 @@ export function RealEstatePage() {
               </div>
               <p className="hint">
                 {selected.length === 1
-                  ? 'Each cell is the month’s total from the Ledger. Type over a cell to change it (a balancing ledger entry is saved). Enter or the arrow keys move down; Tab moves right.'
-                  : `Showing ${selected.length} properties added together (read only). Pick a single property to type in numbers.`}
+                  ? 'Monthly totals from the Ledger, rounded to the nearest dollar. To add or change a number, use the Ledger tab.'
+                  : `Showing ${selected.length} properties added together, rounded to the nearest dollar. To add or change a number, use the Ledger tab.`}
               </p>
               <CashFlowSheet properties={selected} years={years} />
             </>
@@ -157,7 +157,7 @@ function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="stat">
       <div className="stat-label">{label}</div>
-      <div className={value < 0 ? 'stat-value negative' : 'stat-value'}>{formatMoney(value)}</div>
+      <div className={value < 0 ? 'stat-value negative' : 'stat-value'}>{formatMoneyWhole(value)}</div>
     </div>
   )
 }

@@ -12,7 +12,8 @@ const usdWhole = new Intl.NumberFormat('en-US', {
 })
 
 export const formatMoney = (n: number) => usd.format(n)
-export const formatMoneyWhole = (n: number) => usdWhole.format(n)
+// Round first so tiny negatives show as $0 rather than -$0.
+export const formatMoneyWhole = (n: number) => usdWhole.format(Math.round(n) || 0)
 
 /**
  * Turns what someone typed into a number. Accepts "$1,234.50", "1234.5",

@@ -1,5 +1,4 @@
 import { Fragment, useMemo, useState } from 'react'
-import { MoneyCell } from '../../components/MoneyCell'
 import {
   DEBT_ITEMS,
   EXPENSE_ITEMS,
@@ -10,7 +9,7 @@ import {
   totalsFor,
   type CashFlowTotals,
 } from '../../lib/cashflow'
-import { formatMoney } from '../../lib/format'
+import { formatMoneyWhole as formatMoney } from '../../lib/format'
 import { useRealEstate } from '../../lib/realEstateStore'
 import type { LedgerEntry, LineItem, Property } from '../../types/realEstate'
 
@@ -51,8 +50,8 @@ const money = (v: number, extra = '') => (
  * Each selected year gets 12 month columns, plus a year total when several years are shown.
  */
 export function CashFlowSheet({ properties, years }: Props) {
-  const { data, dispatch } = useRealEstate()
-  const editable = properties.length === 1
+  const { data } = useRealEstate()
+  const singleProperty = properties.length === 1
   const sortedYears = [...years].sort((a, b) => a - b)
   const multiYear = sortedYears.length > 1
 
@@ -142,7 +141,7 @@ export function CashFlowSheet({ properties, years }: Props) {
             {yearMonths.map(({ year, months }) => (
               <Fragment key={year}>
                 {months.map((m, i) => {
-                  const importedFrom = editable ? imported.get(m) : undefined
+                  const importedFrom = singleProperty ? imported.get(m) : undefined
                   return (
                     <th key={m}>
                       {MONTH_LABELS[i]}
@@ -208,23 +207,11 @@ export function CashFlowSheet({ properties, years }: Props) {
                     <span className="expand-spacer">{row.label}</span>
                   )}
                 </td>
-                {yearMonths.map(({ year, months }, yi) => (
+                {yearMonths.map(({ year, months }) => (
                   <Fragment key={year}>
-                    {months.map((m, mi) => {
+                    {months.map((m) => {
                       const value = byMonth.get(m)?.[row.key]
-                      return editable ? (
-                        <td key={m} className="cell">
-                          <MoneyCell
-                            row={row.row}
-                            col={yi * 12 + mi}
-                            label={`${row.label}, ${MONTH_LABELS[mi]} ${year}`}
-                            value={value}
-                            onChange={(v) =>
-                              dispatch({ type: 'setAmount', propertyId: properties[0].id, month: m, item: row.key, value: v })
-                            }
-                          />
-                        </td>
-                      ) : (
+                      return (
                         <td key={m} className="num">
                           {value !== undefined ? formatMoney(value) : ''}
                         </td>
