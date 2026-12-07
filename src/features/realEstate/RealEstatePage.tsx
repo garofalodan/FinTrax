@@ -1,20 +1,22 @@
 import { useRef, useState } from 'react'
 import { MultiSelect } from '../../components/MultiSelect'
 import { formatMoney } from '../../lib/format'
-import { isRealEstateData, useRealEstate } from '../../lib/realEstateStore'
+import { parseBackup, useRealEstate } from '../../lib/realEstateStore'
 import { cashFlowTotals } from '../../lib/roi'
 import type { ID } from '../../types/realEstate'
 import { BalanceSheet } from './BalanceSheet'
 import { CashFlowSheet } from './CashFlowSheet'
+import { LedgerTable } from './LedgerTable'
 import { ManageProperties } from './ManageProperties'
 import { RoiTable } from './RoiTable'
 
 const CURRENT_YEAR = new Date().getFullYear()
 const YEARS_BACK = 10
 
-type Tab = 'cashflow' | 'balance' | 'roi'
+type Tab = 'cashflow' | 'ledger' | 'balance' | 'roi'
 const TABS: { value: Tab; label: string }[] = [
   { value: 'cashflow', label: 'Cash Flow' },
+  { value: 'ledger', label: 'Ledger' },
   { value: 'balance', label: 'Balance Sheet' },
   { value: 'roi', label: 'ROI' },
 ]
@@ -31,7 +33,7 @@ export function RealEstatePage() {
   const selected = data.properties.filter((p) => !hidden.has(p.id))
 
   const yearSet = new Set<number>(Array.from({ length: YEARS_BACK }, (_, i) => CURRENT_YEAR - i))
-  for (const c of data.cashFlows) yearSet.add(Number(c.month.slice(0, 4)))
+  for (const e of data.ledger) yearSet.add(Number(e.date.slice(0, 4)))
   for (const b of data.balances) yearSet.add(Number(b.date.slice(0, 4)))
   const yearOptions = [...yearSet].sort((a, b) => b - a).map((y) => ({ value: y, label: String(y) }))
 
@@ -47,10 +49,10 @@ export function RealEstatePage() {
 
   const restoreBackup = async (file: File) => {
     try {
-      const parsed: unknown = JSON.parse(await file.text())
-      if (!isRealEstateData(parsed)) throw new Error('bad shape')
+      const parsed = parseBackup(JSON.parse(await file.text()))
+      if (!parsed) throw new Error('bad shape')
       if (window.confirm('Replace all Real Estate data in this browser with the backup?')) {
-        dispatch({ type: 'replaceAll', data: { ...parsed, balances: parsed.balances ?? [], samplesSeeded: true } })
+        dispatch({ type: 'replaceAll', data: parsed })
         setHidden(new Set())
       }
     } catch {
@@ -136,12 +138,13 @@ export function RealEstatePage() {
               </div>
               <p className="hint">
                 {selected.length === 1
-                  ? 'Click a cell and type an amount. Enter or the arrow keys move down; Tab moves right. Totals update as you type.'
+                  ? 'Each cell is the month’s total from the Ledger. Type over a cell to change it (a balancing ledger entry is saved). Enter or the arrow keys move down; Tab moves right.'
                   : `Showing ${selected.length} properties added together (read only). Pick a single property to type in numbers.`}
               </p>
               <CashFlowSheet properties={selected} years={years} />
             </>
           )}
+          {tab === 'ledger' && <LedgerTable properties={selected} years={years} />}
           {tab === 'balance' && <BalanceSheet properties={selected} years={years} />}
           {tab === 'roi' && <RoiTable properties={selected} years={years} />}
         </>

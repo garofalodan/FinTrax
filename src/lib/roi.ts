@@ -1,5 +1,5 @@
 import type { BalanceSnapshot, ID, Property, RealEstateData } from '../types/realEstate'
-import { combineAmounts, totalsFor, type CashFlowTotals } from './cashflow'
+import { amountsFromEntries, totalsFor, type CashFlowTotals } from './cashflow'
 
 export const yearEndDate = (year: number) => `${year}-12-31`
 
@@ -15,9 +15,9 @@ export function balanceAt(
 /** Cash flow totals for a set of properties over a set of years. */
 export function cashFlowTotals(data: RealEstateData, propertyIds: ID[], years: number[]): CashFlowTotals {
   const ids = new Set(propertyIds)
-  const prefixes = years.map((y) => `${y}-`)
-  const rows = data.cashFlows.filter((c) => ids.has(c.propertyId) && prefixes.some((p) => c.month.startsWith(p)))
-  return totalsFor(combineAmounts(rows))
+  const yearSet = new Set(years.map(String))
+  const entries = data.ledger.filter((e) => ids.has(e.propertyId) && yearSet.has(e.date.slice(0, 4)))
+  return totalsFor(amountsFromEntries(entries))
 }
 
 export interface RoiResult {

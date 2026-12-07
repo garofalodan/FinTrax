@@ -2,8 +2,8 @@ import type {
   DebtCategory,
   ExpenseCategory,
   IncomeCategory,
+  LedgerEntry,
   LineItem,
-  MonthlyCashFlow,
 } from '../types/realEstate'
 
 export const INCOME_ITEMS: { key: IncomeCategory; label: string }[] = [
@@ -58,14 +58,23 @@ export function totalsFor(amounts: Partial<Record<LineItem, number>>): CashFlowT
   }
 }
 
-/** Adds up a set of months into one combined set of amounts. */
-export function combineAmounts(rows: MonthlyCashFlow[]): Partial<Record<LineItem, number>> {
+export type CategoryGroup = 'Income' | 'Operating expenses' | 'Mortgage'
+
+/** Every line item with its group, in sheet order. */
+export const ALL_ITEMS: { key: LineItem; label: string; group: CategoryGroup }[] = [
+  ...INCOME_ITEMS.map((i) => ({ ...i, group: 'Income' as const })),
+  ...EXPENSE_ITEMS.map((i) => ({ ...i, group: 'Operating expenses' as const })),
+  ...DEBT_ITEMS.map((i) => ({ ...i, group: 'Mortgage' as const })),
+]
+
+export const categoryInfo = (key: LineItem) => ALL_ITEMS.find((i) => i.key === key) ?? ALL_ITEMS[0]
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Adds up ledger entries into totals by line item. */
+export function amountsFromEntries(entries: LedgerEntry[]): Partial<Record<LineItem, number>> {
   const out: Partial<Record<LineItem, number>> = {}
-  for (const row of rows) {
-    for (const [key, value] of Object.entries(row.amounts) as [LineItem, number][]) {
-      out[key] = (out[key] ?? 0) + value
-    }
-  }
+  for (const e of entries) out[e.category] = round2((out[e.category] ?? 0) + e.amount)
   return out
 }
 

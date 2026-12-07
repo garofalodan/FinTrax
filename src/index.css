@@ -468,3 +468,128 @@ th {
     min-width: 0;
   }
 }
+
+/* Ledger */
+.ledger-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.ledger-filters .search {
+  min-width: 280px;
+}
+.sheet.ledger td,
+.sheet.ledger th {
+  text-align: left;
+}
+.sheet.ledger th:nth-child(6),
+.sheet.ledger td:nth-child(6) {
+  text-align: right;
+}
+.sheet.ledger .wide {
+  min-width: 260px;
+}
+.cell-input.text {
+  text-align: left;
+}
+select.cell-input {
+  appearance: auto;
+  min-width: 150px;
+  padding-right: 4px;
+}
+.sheet.ledger tr.new-row td {
+  background: var(--accent-soft);
+}
+.sheet.ledger tr.new-row .cell-input::placeholder {
+  color: var(--muted);
+}
+.add-cell {
+  padding: 4px 8px !important;
+  text-align: center !important;
+}
+.notice-row td,
+.empty-row {
+  padding: 8px 10px;
+}
+.icon-button {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  padding: 6px 10px;
+}
+.icon-button:hover {
+  color: var(--negative);
+}
+.source {
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--section);
+  color: var(--muted);
+}
+.source-pm-report {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ledger-totals {
+  margin-top: 14px;
+}
+
+/* Cash Flow line items */
+.sheet-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.sheet-tools button.link:disabled {
+  color: var(--muted);
+}
+.expand {
+  background: none;
+  border: none;
+  color: var(--text);
+  padding: 0;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.expand:hover {
+  color: var(--accent);
+}
+.chevron {
+  display: inline-block;
+  width: 12px;
+  color: var(--muted);
+}
+.expand-spacer {
+  padding-left: 18px;
+}
+.line-count {
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--section);
+  border-radius: 8px;
+  padding: 0 6px;
+}
+.line-row td {
+  font-size: 12px;
+  color: var(--muted);
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.line-row td.sticky-col {
+  padding-left: 40px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.line-row td.total-col {
+  font-weight: 500;
+}
