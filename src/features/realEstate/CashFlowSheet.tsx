@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { MoneyCell } from '../../components/MoneyCell'
 import {
   DEBT_ITEMS,
@@ -57,7 +57,7 @@ export function CashFlowSheet({ properties, years }: Props) {
   const multiYear = sortedYears.length > 1
 
   // Combined amounts for every month, across the selected properties.
-  const { byMonth, imported } = useMemo(() => {
+  const { byMonth, imported, lines } = useMemo(() => {
     const ids = new Set(properties.map((p) => p.id))
     const entriesByMonth = new Map<string, LedgerEntry[]>()
     for (const e of data.ledger) {
@@ -65,6 +65,18 @@ export function CashFlowSheet({ properties, years }: Props) {
       const month = e.date.slice(0, 7)
       entriesByMonth.set(month, [...(entriesByMonth.get(month) ?? []), e])
     }
+    // Line items (by description) inside each category, by month.
+    const lines = new Map<LineItem, Map<string, Map<string, number>>>()
+    for (const entries of entriesByMonth.values())
+      for (const e of entries) {
+        const byDesc = lines.get(e.category) ?? new Map<string, Map<string, number>>()
+        lines.set(e.category, byDesc)
+        const label = e.description || '(no description)'
+        const months = byDesc.get(label) ?? new Map<string, number>()
+        byDesc.set(label, months)
+        const month = e.date.slice(0, 7)
+        months.set(month, Math.round(((months.get(month) ?? 0) + e.amount) * 100) / 100)
+      }
     const byMonth = new Map<string, Partial<Record<LineItem, number>>>()
     // Months that include lines from a property manager report, with the report names.
     const imported = new Map<string, string>()
@@ -73,8 +85,9 @@ export function CashFlowSheet({ properties, years }: Props) {
       const refs = [...new Set(entries.filter((e) => e.source === 'pm-report').map((e) => e.sourceRef ?? 'PM report'))]
       if (refs.length) imported.set(month, refs.join('; '))
     }
-    return { byMonth, imported }
+    return { byMonth, imported, lines }
   }, [data.ledger, properties])
+  const [expanded, setExpanded] = useState<Set<LineItem>>(new Set())
 
   const yearMonths = sortedYears.map((y) => ({ year: y, months: monthsOfYear(y) }))
   const amountsFor = (months: string[]) => {
@@ -86,8 +99,41 @@ export function CashFlowSheet({ properties, years }: Props) {
   const yearAmounts = new Map(yearMonths.map(({ year, months }) => [year, amountsFor(months)]))
   const grandAmounts = amountsFor(yearMonths.flatMap((y) => y.months))
   const totalCols = 1 + yearMonths.length * (multiYear ? 13 : 12) + 1
+  const shownMonths = new Set(yearMonths.flatMap((y) => y.months))
+
+  // Line items with an amount in the months shown, per category, sorted by size.
+  const linesFor = (item: LineItem) =>
+    [...(lines.get(item) ?? new Map<string, Map<string, number>>())]
+      .map(([label, months]) => {
+        const total = [...months].reduce((s, [m, v]) => (shownMonths.has(m) ? s + v : s), 0)
+        const any = [...months.keys()].some((m) => shownMonths.has(m))
+        return { label, months, total, any }
+      })
+      .filter((l) => l.any)
+      .sort((a, b) => Math.abs(b.total) - Math.abs(a.total))
+  const expandable = ROWS.filter((r) => r.kind === 'input' && linesFor(r.key).length > 0).map(
+    (r) => (r as { key: LineItem }).key,
+  )
+  const toggle = (item: LineItem) =>
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(item)) next.delete(item)
+      else next.add(item)
+      return next
+    })
 
   return (
+    <>
+    <div className="sheet-tools">
+      <span className="muted">Line items from the Ledger:</span>
+      <button className="link" onClick={() => setExpanded(new Set(expandable))} disabled={expandable.length === 0}>
+        Show all
+      </button>
+      <button className="link" onClick={() => setExpanded(new Set())}>
+        Hide all
+      </button>
+      <span className="muted">or click ▸ next to a category</span>
+    </div>
     <div className="sheet-wrap">
       <table className="sheet">
         <thead>
@@ -142,9 +188,26 @@ export function CashFlowSheet({ properties, years }: Props) {
                 </tr>
               )
             }
+            const itemLines = linesFor(row.key)
+            const isOpen = expanded.has(row.key) && itemLines.length > 0
             return (
-              <tr key={row.key}>
-                <td className="sticky-col">{row.label}</td>
+              <Fragment key={row.key}>
+              <tr>
+                <td className="sticky-col">
+                  {itemLines.length > 0 ? (
+                    <button
+                      className="expand"
+                      aria-expanded={isOpen}
+                      title={`${isOpen ? 'Hide' : 'Show'} the ${itemLines.length} line item${itemLines.length === 1 ? '' : 's'} in ${row.label}`}
+                      onClick={() => toggle(row.key)}
+                    >
+                      <span className="chevron">{isOpen ? '▾' : '▸'}</span> {row.label}
+                      <span className="line-count">{itemLines.length}</span>
+                    </button>
+                  ) : (
+                    <span className="expand-spacer">{row.label}</span>
+                  )}
+                </td>
                 {yearMonths.map(({ year, months }, yi) => (
                   <Fragment key={year}>
                     {months.map((m, mi) => {
@@ -172,10 +235,38 @@ export function CashFlowSheet({ properties, years }: Props) {
                 ))}
                 {money(grandAmounts[row.key] ?? 0, ' total-col')}
               </tr>
+              {isOpen &&
+                itemLines.map((line) => (
+                  <tr key={line.label} className="line-row">
+                    <td className="sticky-col" title={`${line.label} → ${row.label}`}>
+                      {line.label}
+                    </td>
+                    {yearMonths.map(({ year, months }) => (
+                      <Fragment key={year}>
+                        {months.map((m) => {
+                          const v = line.months.get(m)
+                          return (
+                            <td key={m} className={`num${v !== undefined && v < 0 ? ' negative' : ''}`}>
+                              {v !== undefined ? formatMoney(v) : ''}
+                            </td>
+                          )
+                        })}
+                        {multiYear &&
+                          money(
+                            months.reduce((sum, m) => sum + (line.months.get(m) ?? 0), 0),
+                            ' total-col',
+                          )}
+                      </Fragment>
+                    ))}
+                    {money(line.total, ' total-col')}
+                  </tr>
+                ))}
+              </Fragment>
             )
           })}
         </tbody>
       </table>
     </div>
+    </>
   )
 }
