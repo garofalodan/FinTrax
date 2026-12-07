@@ -2,7 +2,13 @@
 
 A family financial tracker. The first section built is **Real Estate**: a list of properties and, for each one, a spreadsheet-style monthly cash flow sheet.
 
-## Run it on your computer
+## Open the app
+
+**https://garofalodan.github.io/FinTrax/**
+
+The site updates by itself a minute or two after changes land on `main`.
+
+## Run it on your computer (optional, for development)
 
 You need [Node.js](https://nodejs.org) 20 or newer.
 
