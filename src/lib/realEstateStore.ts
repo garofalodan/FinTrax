@@ -41,6 +41,14 @@ export type Action =
       source: DataSource
       sourceRef?: string
     }
+  | {
+      type: 'setBalance'
+      propertyId: ID
+      date: string
+      field: 'marketValue' | 'loanBalance'
+      value: number | undefined
+    }
+  | { type: 'removeSamples' }
   | { type: 'replaceAll'; data: RealEstateData }
 
 const newId = () => crypto.randomUUID()
@@ -97,19 +105,75 @@ export function reducer(data: RealEstateData, action: Action): RealEstateData {
         source: action.source,
         sourceRef: action.sourceRef,
       }))
+    case 'setBalance': {
+      const index = data.balances.findIndex((b) => b.propertyId === action.propertyId && b.date === action.date)
+      const existing =
+        index >= 0
+          ? data.balances[index]
+          : { id: newId(), propertyId: action.propertyId, date: action.date, marketValue: 0, loanBalance: 0 }
+      const updated = { ...existing, [action.field]: action.value ?? 0 }
+      const balances =
+        index >= 0 ? data.balances.map((b, i) => (i === index ? updated : b)) : [...data.balances, updated]
+      return { ...data, balances }
+    }
+    case 'removeSamples': {
+      const sampleIds = new Set(data.properties.filter((p) => p.isSample).map((p) => p.id))
+      return {
+        ...data,
+        properties: data.properties.filter((p) => !sampleIds.has(p.id)),
+        cashFlows: data.cashFlows.filter((c) => !sampleIds.has(c.propertyId)),
+        balances: data.balances.filter((b) => !sampleIds.has(b.propertyId)),
+      }
+    }
     case 'replaceAll':
       return action.data
   }
 }
 
+export const SAMPLE_PROPERTY_NAMES = [
+  'Maple Street Duplex',
+  'Lakeview Condo',
+  'Oak Ridge Single Family',
+  'Riverside Fourplex',
+  'Pine Hill Townhouse',
+  'Cedar Lane Rental',
+  'Harbor Point Condo',
+]
+
+const SAMPLE_TYPES: Property['type'][] = [
+  'multi-family',
+  'condo',
+  'single-family',
+  'multi-family',
+  'townhouse',
+  'single-family',
+  'condo',
+]
+
+/** Adds the placeholder properties the first time the app is opened (and never again once removed). */
+export function withSamples(data: RealEstateData): RealEstateData {
+  if (data.samplesSeeded) return data
+  const samples: Property[] = SAMPLE_PROPERTY_NAMES.map((name, i) => ({
+    id: newId(),
+    name,
+    address: '',
+    type: SAMPLE_TYPES[i],
+    units: name.includes('Duplex') ? 2 : name.includes('Fourplex') ? 4 : 1,
+    isSample: true,
+    createdAt: now(),
+  }))
+  return { ...data, properties: [...data.properties, ...samples], samplesSeeded: true }
+}
+
 export function loadData(): RealEstateData {
+  let data = emptyData()
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return emptyData()
-    return { ...emptyData(), ...(JSON.parse(raw) as Partial<RealEstateData>) }
+    if (raw) data = { ...emptyData(), ...(JSON.parse(raw) as Partial<RealEstateData>) }
   } catch {
-    return emptyData()
+    // Unreadable saved data: start fresh.
   }
+  return withSamples(data)
 }
 
 export function saveData(data: RealEstateData) {

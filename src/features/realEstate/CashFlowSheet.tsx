@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import { MoneyCell } from '../../components/MoneyCell'
 import {
   DEBT_ITEMS,
@@ -15,8 +15,8 @@ import { useRealEstate } from '../../lib/realEstateStore'
 import type { LineItem, MonthlyCashFlow, Property } from '../../types/realEstate'
 
 interface Props {
-  property: Property
-  year: number
+  properties: Property[]
+  years: number[]
 }
 
 type SheetRow =
@@ -41,21 +41,48 @@ const ROWS: SheetRow[] = [
   { kind: 'total', label: 'Net cash flow', pick: (t) => t.netCashFlow, strong: true },
 ]
 
-export function CashFlowSheet({ property, year }: Props) {
+const money = (v: number, extra = '') => (
+  <td className={`num${extra}${v < 0 ? ' negative' : ''}`}>{formatMoney(v)}</td>
+)
+
+/**
+ * The monthly cash flow spreadsheet. With one property selected the cells can
+ * be edited; with several, it shows their combined numbers (read only).
+ * Each selected year gets 12 month columns, plus a year total when several years are shown.
+ */
+export function CashFlowSheet({ properties, years }: Props) {
   const { data, dispatch } = useRealEstate()
-  const months = monthsOfYear(year)
+  const editable = properties.length === 1
+  const sortedYears = [...years].sort((a, b) => a - b)
+  const multiYear = sortedYears.length > 1
 
-  const byMonth = useMemo(() => {
-    const map = new Map<string, MonthlyCashFlow>()
+  // Combined amounts for every month, across the selected properties.
+  const { byMonth, sources } = useMemo(() => {
+    const ids = new Set(properties.map((p) => p.id))
+    const rowsByMonth = new Map<string, MonthlyCashFlow[]>()
     for (const row of data.cashFlows) {
-      if (row.propertyId === property.id && row.month.startsWith(`${year}-`)) map.set(row.month, row)
+      if (!ids.has(row.propertyId)) continue
+      rowsByMonth.set(row.month, [...(rowsByMonth.get(row.month) ?? []), row])
     }
-    return map
-  }, [data.cashFlows, property.id, year])
+    const byMonth = new Map<string, Partial<Record<LineItem, number>>>()
+    const sources = new Map<string, MonthlyCashFlow>()
+    for (const [month, rows] of rowsByMonth) {
+      byMonth.set(month, combineAmounts(rows))
+      if (rows.length === 1) sources.set(month, rows[0])
+    }
+    return { byMonth, sources }
+  }, [data.cashFlows, properties])
 
-  const monthTotals = months.map((m) => totalsFor(byMonth.get(m)?.amounts ?? {}))
-  const yearAmounts = combineAmounts([...byMonth.values()])
-  const yearTotals = totalsFor(yearAmounts)
+  const yearMonths = sortedYears.map((y) => ({ year: y, months: monthsOfYear(y) }))
+  const amountsFor = (months: string[]) => {
+    const out: Partial<Record<LineItem, number>> = {}
+    for (const m of months)
+      for (const [k, v] of Object.entries(byMonth.get(m) ?? {}) as [LineItem, number][]) out[k] = (out[k] ?? 0) + v
+    return out
+  }
+  const yearAmounts = new Map(yearMonths.map(({ year, months }) => [year, amountsFor(months)]))
+  const grandAmounts = amountsFor(yearMonths.flatMap((y) => y.months))
+  const totalCols = 1 + yearMonths.length * (multiYear ? 13 : 12) + 1
 
   return (
     <div className="sheet-wrap">
@@ -63,20 +90,26 @@ export function CashFlowSheet({ property, year }: Props) {
         <thead>
           <tr>
             <th className="sticky-col">Line item</th>
-            {months.map((m, i) => {
-              const row = byMonth.get(m)
-              return (
-                <th key={m}>
-                  {MONTH_LABELS[i]}
-                  {row?.source === 'pm-report' && (
-                    <span className="badge" title={row.sourceRef ?? 'Imported from property manager report'}>
-                      PM
-                    </span>
-                  )}
-                </th>
-              )
-            })}
-            <th className="total-col">{year} total</th>
+            {yearMonths.map(({ year, months }) => (
+              <Fragment key={year}>
+                {months.map((m, i) => {
+                  const source = editable ? sources.get(m) : undefined
+                  return (
+                    <th key={m}>
+                      {MONTH_LABELS[i]}
+                      {multiYear && <span className="year-tag"> &rsquo;{String(year).slice(2)}</span>}
+                      {source?.source === 'pm-report' && (
+                        <span className="badge" title={source.sourceRef ?? 'Imported from property manager report'}>
+                          PM
+                        </span>
+                      )}
+                    </th>
+                  )
+                })}
+                {multiYear && <th className="total-col">{year} total</th>}
+              </Fragment>
+            ))}
+            <th className="total-col">{multiYear ? 'All years' : `${sortedYears[0]} total`}</th>
           </tr>
         </thead>
         <tbody>
@@ -84,49 +117,57 @@ export function CashFlowSheet({ property, year }: Props) {
             if (row.kind === 'section') {
               return (
                 <tr key={row.label} className="section-row">
-                  <td className="sticky-col" colSpan={14}>
+                  <td className="sticky-col" colSpan={totalCols}>
                     {row.label}
                   </td>
                 </tr>
               )
             }
             if (row.kind === 'total') {
-              const yearValue = row.pick(yearTotals)
               return (
                 <tr key={row.label} className={row.strong ? 'total-row strong' : 'total-row'}>
                   <td className="sticky-col">{row.label}</td>
-                  {monthTotals.map((t, i) => {
-                    const v = row.pick(t)
-                    return (
-                      <td key={months[i]} className={v < 0 ? 'num negative' : 'num'}>
-                        {formatMoney(v)}
-                      </td>
-                    )
-                  })}
-                  <td className={yearValue < 0 ? 'num total-col negative' : 'num total-col'}>
-                    {formatMoney(yearValue)}
-                  </td>
+                  {yearMonths.map(({ year, months }) => (
+                    <Fragment key={year}>
+                      {months.map((m) => (
+                        <Fragment key={m}>{money(row.pick(totalsFor(byMonth.get(m) ?? {})))}</Fragment>
+                      ))}
+                      {multiYear && money(row.pick(totalsFor(yearAmounts.get(year) ?? {})), ' total-col')}
+                    </Fragment>
+                  ))}
+                  {money(row.pick(totalsFor(grandAmounts)), ' total-col')}
                 </tr>
               )
             }
-            const yearValue = yearAmounts[row.key] ?? 0
             return (
               <tr key={row.key}>
                 <td className="sticky-col">{row.label}</td>
-                {months.map((m, c) => (
-                  <td key={m} className="cell">
-                    <MoneyCell
-                      row={row.row}
-                      col={c}
-                      label={`${row.label}, ${MONTH_LABELS[c]} ${year}`}
-                      value={byMonth.get(m)?.amounts[row.key]}
-                      onChange={(value) =>
-                        dispatch({ type: 'setAmount', propertyId: property.id, month: m, item: row.key, value })
-                      }
-                    />
-                  </td>
+                {yearMonths.map(({ year, months }, yi) => (
+                  <Fragment key={year}>
+                    {months.map((m, mi) => {
+                      const value = byMonth.get(m)?.[row.key]
+                      return editable ? (
+                        <td key={m} className="cell">
+                          <MoneyCell
+                            row={row.row}
+                            col={yi * 12 + mi}
+                            label={`${row.label}, ${MONTH_LABELS[mi]} ${year}`}
+                            value={value}
+                            onChange={(v) =>
+                              dispatch({ type: 'setAmount', propertyId: properties[0].id, month: m, item: row.key, value: v })
+                            }
+                          />
+                        </td>
+                      ) : (
+                        <td key={m} className="num">
+                          {value !== undefined ? formatMoney(value) : ''}
+                        </td>
+                      )
+                    })}
+                    {multiYear && money(yearAmounts.get(year)?.[row.key] ?? 0, ' total-col')}
+                  </Fragment>
                 ))}
-                <td className="num total-col">{formatMoney(yearValue)}</td>
+                {money(grandAmounts[row.key] ?? 0, ' total-col')}
               </tr>
             )
           })}

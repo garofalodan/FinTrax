@@ -34,6 +34,8 @@ export interface Property {
   cashInvested?: number
   propertyManager?: string
   notes?: string
+  /** True for the placeholder properties added on first use. */
+  isSample?: boolean
   createdAt: string // ISO timestamp
 }
 
@@ -71,6 +73,7 @@ export interface MonthlyCashFlow {
   updatedAt: string
 }
 
+/** Market value and loan balance on a date. The Balance Sheet tab uses year-end (Dec 31) snapshots. */
 export interface BalanceSnapshot {
   id: ID
   propertyId: ID
@@ -85,4 +88,6 @@ export interface RealEstateData {
   properties: Property[]
   cashFlows: MonthlyCashFlow[]
   balances: BalanceSnapshot[]
+  /** Set once the sample properties have been added, so they are not added again after being removed. */
+  samplesSeeded?: boolean
 }
