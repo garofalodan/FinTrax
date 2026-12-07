@@ -1,22 +1,39 @@
 import { useRef, useState } from 'react'
+import { MultiSelect } from '../../components/MultiSelect'
+import { formatMoney } from '../../lib/format'
 import { isRealEstateData, useRealEstate } from '../../lib/realEstateStore'
+import { cashFlowTotals } from '../../lib/roi'
 import type { ID } from '../../types/realEstate'
-import { PropertyDetail } from './PropertyDetail'
-import { PropertyList } from './PropertyList'
+import { BalanceSheet } from './BalanceSheet'
+import { CashFlowSheet } from './CashFlowSheet'
+import { ManageProperties } from './ManageProperties'
+import { RoiTable } from './RoiTable'
 
 const CURRENT_YEAR = new Date().getFullYear()
+const YEARS_BACK = 10
+
+type Tab = 'cashflow' | 'balance' | 'roi'
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'cashflow', label: 'Cash Flow' },
+  { value: 'balance', label: 'Balance Sheet' },
+  { value: 'roi', label: 'ROI' },
+]
 
 export function RealEstatePage() {
   const { data, dispatch } = useRealEstate()
-  const [openId, setOpenId] = useState<ID | null>(null)
-  const [year, setYear] = useState(CURRENT_YEAR)
+  const [tab, setTab] = useState<Tab>('cashflow')
+  // Track what is unticked, so newly added properties show up selected.
+  const [hidden, setHidden] = useState<Set<ID>>(new Set())
+  const [years, setYears] = useState<number[]>([CURRENT_YEAR])
+  const [managing, setManaging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const open = data.properties.find((p) => p.id === openId)
+  const selected = data.properties.filter((p) => !hidden.has(p.id))
 
-  const years = new Set<number>([CURRENT_YEAR, year])
-  for (const c of data.cashFlows) years.add(Number(c.month.slice(0, 4)))
-  const yearOptions = [...years].sort((a, b) => b - a)
+  const yearSet = new Set<number>(Array.from({ length: YEARS_BACK }, (_, i) => CURRENT_YEAR - i))
+  for (const c of data.cashFlows) yearSet.add(Number(c.month.slice(0, 4)))
+  for (const b of data.balances) yearSet.add(Number(b.date.slice(0, 4)))
+  const yearOptions = [...yearSet].sort((a, b) => b - a).map((y) => ({ value: y, label: String(y) }))
 
   const downloadBackup = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
@@ -33,27 +50,36 @@ export function RealEstatePage() {
       const parsed: unknown = JSON.parse(await file.text())
       if (!isRealEstateData(parsed)) throw new Error('bad shape')
       if (window.confirm('Replace all Real Estate data in this browser with the backup?')) {
-        dispatch({ type: 'replaceAll', data: { ...parsed, balances: parsed.balances ?? [] } })
-        setOpenId(null)
+        dispatch({ type: 'replaceAll', data: { ...parsed, balances: parsed.balances ?? [], samplesSeeded: true } })
+        setHidden(new Set())
       }
     } catch {
       window.alert('That file is not a FinTrax Real Estate backup.')
     }
   }
 
+  const totals = cashFlowTotals(
+    data,
+    selected.map((p) => p.id),
+    years,
+  )
+  const nothingSelected = selected.length === 0 || years.length === 0
+
   return (
     <div className="page">
       <div className="toolbar">
-        <label className="inline">
-          Year
-          <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {yearOptions.map((y) => (
-              <option key={y}>{y}</option>
-            ))}
-            <option value={Math.min(...yearOptions) - 1}>{Math.min(...yearOptions) - 1}</option>
-          </select>
-        </label>
+        <MultiSelect
+          label="Properties"
+          noun="properties"
+          options={data.properties.map((p) => ({ value: p.id, label: p.name }))}
+          selected={selected.map((p) => p.id)}
+          onChange={(ids) => setHidden(new Set(data.properties.map((p) => p.id).filter((id) => !ids.includes(id))))}
+        />
+        <MultiSelect label="Years" noun="years" options={yearOptions} selected={years} onChange={setYears} />
         <div className="spacer" />
+        <button className="secondary small" onClick={() => setManaging((m) => !m)}>
+          Manage properties
+        </button>
         <button className="secondary small" onClick={downloadBackup}>
           Download backup
         </button>
@@ -73,11 +99,62 @@ export function RealEstatePage() {
         />
       </div>
 
-      {open ? (
-        <PropertyDetail property={open} year={year} onBack={() => setOpenId(null)} />
+      {managing && <ManageProperties onClose={() => setManaging(false)} />}
+
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button
+            key={t.value}
+            role="tab"
+            aria-selected={tab === t.value}
+            className={tab === t.value ? 'tab active' : 'tab'}
+            onClick={() => setTab(t.value)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {data.properties.length === 0 ? (
+        <div className="card empty">
+          <p>No properties yet. Use Manage properties to add your first one.</p>
+        </div>
+      ) : nothingSelected ? (
+        <div className="card empty">
+          <p>Pick at least one property and one year from the dropdowns above.</p>
+        </div>
       ) : (
-        <PropertyList year={year} onOpen={setOpenId} />
+        <>
+          {tab === 'cashflow' && (
+            <>
+              <div className="stats">
+                <Stat label="Income" value={totals.income} />
+                <Stat label="Operating expenses" value={totals.operatingExpenses} />
+                <Stat label="NOI" value={totals.noi} />
+                <Stat label="Mortgage payments" value={totals.debtService} />
+                <Stat label="Net cash flow" value={totals.netCashFlow} />
+              </div>
+              <p className="hint">
+                {selected.length === 1
+                  ? 'Click a cell and type an amount. Enter or the arrow keys move down; Tab moves right. Totals update as you type.'
+                  : `Showing ${selected.length} properties added together (read only). Pick a single property to type in numbers.`}
+              </p>
+              <CashFlowSheet properties={selected} years={years} />
+            </>
+          )}
+          {tab === 'balance' && <BalanceSheet properties={selected} years={years} />}
+          {tab === 'roi' && <RoiTable properties={selected} years={years} />}
+        </>
       )}
+    </div>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="stat">
+      <div className="stat-label">{label}</div>
+      <div className={value < 0 ? 'stat-value negative' : 'stat-value'}>{formatMoney(value)}</div>
     </div>
   )
 }
