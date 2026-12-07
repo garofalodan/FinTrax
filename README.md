@@ -27,7 +27,7 @@ For now, everything is saved in your web browser (localStorage) on the computer 
 
 | Path | What it is |
 | --- | --- |
-| `src/types/realEstate.ts` | The data model: properties, monthly cash flow, balance snapshots |
+| `src/types/realEstate.ts` | The data model: properties, ledger entries, balance snapshots |
 | `src/lib/cashflow.ts` | Line items (rent, repairs, mortgage...) and the totals math (NOI, net cash flow) |
-| `src/lib/realEstateStore.ts` | All changes to the data go through here, including `importMonth` for property manager reports |
-| `src/features/realEstate/` | The screens: property list, property page, cash flow sheet |
+| `src/lib/realEstateStore.ts` | All changes to the data go through here. The ledger is the source of truth; Cash Flow, ROI and summaries are totals of ledger entries. Older backups (monthly totals) are converted to ledger entries automatically. |
+| `src/features/realEstate/` | The screens: Cash Flow, Ledger, Balance Sheet, ROI, Manage properties |

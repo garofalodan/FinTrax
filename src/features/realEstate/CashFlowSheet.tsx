@@ -5,14 +5,14 @@ import {
   EXPENSE_ITEMS,
   INCOME_ITEMS,
   MONTH_LABELS,
-  combineAmounts,
+  amountsFromEntries,
   monthsOfYear,
   totalsFor,
   type CashFlowTotals,
 } from '../../lib/cashflow'
 import { formatMoney } from '../../lib/format'
 import { useRealEstate } from '../../lib/realEstateStore'
-import type { LineItem, MonthlyCashFlow, Property } from '../../types/realEstate'
+import type { LedgerEntry, LineItem, Property } from '../../types/realEstate'
 
 interface Props {
   properties: Property[]
@@ -57,21 +57,24 @@ export function CashFlowSheet({ properties, years }: Props) {
   const multiYear = sortedYears.length > 1
 
   // Combined amounts for every month, across the selected properties.
-  const { byMonth, sources } = useMemo(() => {
+  const { byMonth, imported } = useMemo(() => {
     const ids = new Set(properties.map((p) => p.id))
-    const rowsByMonth = new Map<string, MonthlyCashFlow[]>()
-    for (const row of data.cashFlows) {
-      if (!ids.has(row.propertyId)) continue
-      rowsByMonth.set(row.month, [...(rowsByMonth.get(row.month) ?? []), row])
+    const entriesByMonth = new Map<string, LedgerEntry[]>()
+    for (const e of data.ledger) {
+      if (!ids.has(e.propertyId)) continue
+      const month = e.date.slice(0, 7)
+      entriesByMonth.set(month, [...(entriesByMonth.get(month) ?? []), e])
     }
     const byMonth = new Map<string, Partial<Record<LineItem, number>>>()
-    const sources = new Map<string, MonthlyCashFlow>()
-    for (const [month, rows] of rowsByMonth) {
-      byMonth.set(month, combineAmounts(rows))
-      if (rows.length === 1) sources.set(month, rows[0])
+    // Months that include lines from a property manager report, with the report names.
+    const imported = new Map<string, string>()
+    for (const [month, entries] of entriesByMonth) {
+      byMonth.set(month, amountsFromEntries(entries))
+      const refs = [...new Set(entries.filter((e) => e.source === 'pm-report').map((e) => e.sourceRef ?? 'PM report'))]
+      if (refs.length) imported.set(month, refs.join('; '))
     }
-    return { byMonth, sources }
-  }, [data.cashFlows, properties])
+    return { byMonth, imported }
+  }, [data.ledger, properties])
 
   const yearMonths = sortedYears.map((y) => ({ year: y, months: monthsOfYear(y) }))
   const amountsFor = (months: string[]) => {
@@ -93,13 +96,13 @@ export function CashFlowSheet({ properties, years }: Props) {
             {yearMonths.map(({ year, months }) => (
               <Fragment key={year}>
                 {months.map((m, i) => {
-                  const source = editable ? sources.get(m) : undefined
+                  const importedFrom = editable ? imported.get(m) : undefined
                   return (
                     <th key={m}>
                       {MONTH_LABELS[i]}
                       {multiYear && <span className="year-tag"> &rsquo;{String(year).slice(2)}</span>}
-                      {source?.source === 'pm-report' && (
-                        <span className="badge" title={source.sourceRef ?? 'Imported from property manager report'}>
+                      {importedFrom && (
+                        <span className="badge" title={`Includes property manager report: ${importedFrom}`}>
                           PM
                         </span>
                       )}

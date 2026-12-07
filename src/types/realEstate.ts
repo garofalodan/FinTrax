@@ -2,13 +2,15 @@
  * Real estate data model.
  *
  * Three kinds of records, each tied to a property by `propertyId`:
- *   - Property          : the building itself (address, purchase info, manager).
- *   - MonthlyCashFlow   : one row per property per month (income, expenses, mortgage).
- *   - BalanceSnapshot   : point-in-time value and loan balance (for equity / ROI later).
+ *   - Property        : the building itself (address, purchase info, manager).
+ *   - LedgerEntry     : one money movement (rent received, a repair bill, a mortgage payment).
+ *                       The ledger is the single source of truth: the Cash Flow sheet,
+ *                       summaries and ROI are all totals of ledger entries.
+ *   - BalanceSnapshot : point-in-time market value and loan balance (for equity / ROI).
  *
- * Every monthly record remembers where its numbers came from (`source`), so
- * figures imported from a property manager's report can sit beside manual
- * entries and be re-imported without losing track of what was typed by hand.
+ * Every entry remembers where it came from (`source`), so lines imported from a
+ * property manager's report can sit beside manual entries and be re-imported
+ * without touching what was typed by hand.
  */
 
 export type ID = string
@@ -57,16 +59,39 @@ export type DebtCategory = 'mortgagePrincipal' | 'mortgageInterest'
 
 export type LineItem = IncomeCategory | ExpenseCategory | DebtCategory
 
-/** Where a month's numbers came from. */
-export type DataSource = 'manual' | 'pm-report'
+/**
+ * Where a number came from.
+ *   manual    : added on the Ledger tab
+ *   sheet     : typed into a Cash Flow sheet cell (stored as a balancing ledger entry)
+ *   pm-report : imported from a property manager's monthly report
+ */
+export type DataSource = 'manual' | 'sheet' | 'pm-report'
 
+export interface LedgerEntry {
+  id: ID
+  propertyId: ID
+  date: string // YYYY-MM-DD
+  category: LineItem
+  /** Positive dollars in the category's normal direction (rent received, bill paid). Negative for refunds/credits. */
+  amount: number
+  description: string
+  payee?: string
+  source: DataSource
+  /** For imports: e.g. the report file name the line came from. */
+  sourceRef?: string
+  createdAt: string
+}
+
+/**
+ * Older format (before the ledger): one row of totals per property per month.
+ * Still accepted when restoring a backup; converted to ledger entries on load.
+ */
 export interface MonthlyCashFlow {
   id: ID
   propertyId: ID
   month: string // YYYY-MM
-  /** Amounts by line item. Missing keys mean "nothing entered". All values are positive dollars. */
   amounts: Partial<Record<LineItem, number>>
-  source: DataSource
+  source: 'manual' | 'pm-report'
   /** For imports: e.g. the email subject / attachment file name the numbers came from. */
   sourceRef?: string
   notes?: string
@@ -86,7 +111,7 @@ export interface BalanceSnapshot {
 /** Everything the Real Estate section stores. */
 export interface RealEstateData {
   properties: Property[]
-  cashFlows: MonthlyCashFlow[]
+  ledger: LedgerEntry[]
   balances: BalanceSnapshot[]
   /** Set once the sample properties have been added, so they are not added again after being removed. */
   samplesSeeded?: boolean
