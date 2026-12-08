@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { balanceOn, schedule, yearlySummary } from '../../lib/amortization'
+import { balanceOn, payoffReturn, schedule, yearlySummary } from '../../lib/amortization'
 import { formatMoney } from '../../lib/format'
 import { useRealEstate } from '../../lib/realEstateStore'
 import type { ID } from '../../types/realEstate'
@@ -7,6 +7,7 @@ import { LoanForm, type LoanFormResult } from './LoanForm'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const monthYear = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`
+const ret = (v: number | undefined) => (v === undefined ? '—' : `${(v * 100).toFixed(2)}%`)
 const pct = (rate: number) => `${(rate * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}%`
 
 type Mode = null | 'addLoan' | 'newProperty' | 'editLoan'
@@ -149,12 +150,14 @@ export function AmortizationTab() {
             />
             <Stat label={`Balance today (after payment ${currentNumber})`} value={formatMoney(balanceToday)} />
             <Stat label="Interest still to pay" value={formatMoney(interestLeft)} />
+            <Stat label="Payoff return today" value={ret(payoffReturn(rows[0]?.payment ?? 0, balanceToday))} />
           </div>
           <p className="hint">
             {loan.lender ? `${loan.lender} · ` : ''}First payment {monthYear(loan.firstPaymentDate)}, last payment{' '}
             {monthYear(rows[rows.length - 1].date)}. Payments made so far: {currentNumber} of {rows.length}; principal paid{' '}
             {formatMoney(loan.originalPrincipal - balanceToday)}, interest paid {formatMoney(interestPaid)}.
-            {loan.notes ? ` ${loan.notes}` : ''}
+            {loan.notes ? ` ${loan.notes}` : ''} Payoff Return = principal + interest × 12 ÷ remaining balance: the
+            yearly return from paying the loan off now.
           </p>
 
           <div className="sheet-tools">
@@ -186,6 +189,7 @@ export function AmortizationTab() {
                     <th>Escrow</th>
                     <th>Total paid</th>
                     <th>Balance at year end</th>
+                    <th title="Principal + interest × 12 ÷ balance at year end">Payoff Return</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -202,6 +206,7 @@ export function AmortizationTab() {
                       <td className="num">{formatMoney(y.escrow)}</td>
                       <td className="num">{formatMoney(y.totalPayment)}</td>
                       <td className="num total-col">{formatMoney(y.endingBalance)}</td>
+                      <td className="num">{ret(y.payoffReturn)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -219,6 +224,7 @@ export function AmortizationTab() {
                     <th>Escrow</th>
                     <th>Total payment</th>
                     <th>Ending balance</th>
+                    <th title="Principal + interest × 12 ÷ ending balance">Payoff Return</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -239,6 +245,7 @@ export function AmortizationTab() {
                       <td className="num">{formatMoney(r.escrow)}</td>
                       <td className="num">{formatMoney(r.totalPayment)}</td>
                       <td className="num total-col">{formatMoney(r.endingBalance)}</td>
+                      <td className="num">{ret(r.payoffReturn)}</td>
                     </tr>
                   ))}
                 </tbody>
