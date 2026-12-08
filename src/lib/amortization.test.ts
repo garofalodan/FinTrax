@@ -35,6 +35,14 @@ describe('amortization', () => {
     expect(totalPrincipal).toBeCloseTo(300000, 6)
   })
 
+  it('computes payoff return from the remaining balance', () => {
+    const rows = schedule(loan)
+    expect(rows[0].payoffReturn).toBeCloseTo((rows[0].payment * 12) / rows[0].endingBalance, 10)
+    expect(rows[359].payoffReturn).toBeUndefined()
+    const years = yearlySummary(rows)
+    expect(years[0].payoffReturn).toBe(rows[9].payoffReturn)
+  })
+
   it('finds the balance on a date and totals by year', () => {
     const rows = schedule(loan)
     expect(balanceOn(rows, '2021-02-15')).toBe(300000)

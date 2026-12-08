@@ -12,7 +12,17 @@ export interface ScheduleRow {
   /** Payment + escrow: what leaves the bank account */
   totalPayment: number
   endingBalance: number
+  /**
+   * Payoff return: a year of principal + interest payments divided by the
+   * principal still owed after this payment. It is the yearly return you would
+   * "earn" by paying the loan off now. Undefined once the loan is paid off.
+   */
+  payoffReturn?: number
 }
+
+/** Yearly P&I divided by the remaining principal. */
+export const payoffReturn = (monthlyPI: number, remaining: number) =>
+  remaining > 0.005 ? (monthlyPI * 12) / remaining : undefined
 
 /** Standard monthly payment (principal + interest) for a fixed-rate loan. */
 export function monthlyPayment(principal: number, annualRate: number, termMonths: number): number {
@@ -46,6 +56,7 @@ export function schedule(loan: Loan): ScheduleRow[] {
     // The last payment clears whatever is left, so rounding never leaves a stray balance.
     const principal = i === loan.termMonths - 1 ? balance : payment - interest
     const ending = balance - principal
+    const endingBalance = Math.abs(ending) < 0.005 ? 0 : ending
     rows.push({
       number: i + 1,
       date: addMonths(loan.firstPaymentDate, i),
@@ -55,7 +66,8 @@ export function schedule(loan: Loan): ScheduleRow[] {
       principal,
       escrow: loan.monthlyEscrow,
       totalPayment: principal + interest + loan.monthlyEscrow,
-      endingBalance: Math.abs(ending) < 0.005 ? 0 : ending,
+      endingBalance,
+      payoffReturn: payoffReturn(payment, endingBalance),
     })
     balance = ending
   }
@@ -81,6 +93,8 @@ export interface YearSummary {
   escrow: number
   totalPayment: number
   endingBalance: number
+  /** Payoff return at year end. */
+  payoffReturn?: number
 }
 
 export function yearlySummary(rows: ScheduleRow[]): YearSummary[] {
@@ -102,6 +116,7 @@ export function yearlySummary(rows: ScheduleRow[]): YearSummary[] {
     s.escrow += row.escrow
     s.totalPayment += row.totalPayment
     s.endingBalance = row.endingBalance
+    s.payoffReturn = row.payoffReturn
     byYear.set(year, s)
   }
   return [...byYear.values()]
