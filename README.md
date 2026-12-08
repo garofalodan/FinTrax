@@ -30,4 +30,5 @@ For now, everything is saved in your web browser (localStorage) on the computer 
 | `src/types/realEstate.ts` | The data model: properties, ledger entries, balance snapshots |
 | `src/lib/cashflow.ts` | Line items (rent, repairs, mortgage...) and the totals math (NOI, net cash flow) |
 | `src/lib/realEstateStore.ts` | All changes to the data go through here. The ledger is the source of truth; Cash Flow, ROI and summaries are totals of ledger entries. Older backups (monthly totals) are converted to ledger entries automatically. |
-| `src/features/realEstate/` | The screens: Cash Flow, Ledger, Balance Sheet, ROI, Manage properties |
+| `src/lib/amortization.ts` | Fixed-rate mortgage math: payment, payment-by-payment schedule, balance on a date, yearly totals |
+| `src/features/realEstate/` | The screens: Cash Flow, Ledger, Balance Sheet, ROI, Amortization, Manage properties |

@@ -593,3 +593,70 @@ select.cell-input {
 .line-row td.total-col {
   font-weight: 500;
 }
+
+/* Amortization */
+.amort-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.amort-toolbar select {
+  min-width: 240px;
+}
+.form-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.form-grid + .form-title {
+  margin-top: 18px;
+}
+.preview {
+  margin: 12px 0 0;
+}
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.segmented button {
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: var(--muted);
+  padding: 4px 12px;
+  font-size: 13px;
+}
+.segmented button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.sheet-wrap.tall {
+  max-height: 70vh;
+  overflow: auto;
+}
+.sheet-wrap.tall thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.sheet.amort th:not(:first-child) {
+  text-align: right;
+}
+.sheet.amort tr.past-row td {
+  color: var(--muted);
+}
+.sheet.amort tr.current-row td {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.sheet.amort th:first-child {
+  text-align: left;
+}

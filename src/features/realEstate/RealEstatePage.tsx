@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import { MultiSelect } from '../../components/MultiSelect'
 import { formatMoneyWhole } from '../../lib/format'
-import { parseBackup, useRealEstate } from '../../lib/realEstateStore'
+import { parseFile, useRealEstate } from '../../lib/realEstateStore'
 import { cashFlowTotals } from '../../lib/roi'
 import type { ID } from '../../types/realEstate'
+import { AmortizationTab } from './AmortizationTab'
 import { BalanceSheet } from './BalanceSheet'
 import { CashFlowSheet } from './CashFlowSheet'
 import { LedgerTable } from './LedgerTable'
@@ -13,12 +14,13 @@ import { RoiTable } from './RoiTable'
 const CURRENT_YEAR = new Date().getFullYear()
 const YEARS_BACK = 10
 
-type Tab = 'cashflow' | 'ledger' | 'balance' | 'roi'
+type Tab = 'cashflow' | 'ledger' | 'balance' | 'roi' | 'amortization'
 const TABS: { value: Tab; label: string }[] = [
   { value: 'cashflow', label: 'Cash Flow' },
   { value: 'ledger', label: 'Ledger' },
   { value: 'balance', label: 'Balance Sheet' },
   { value: 'roi', label: 'ROI' },
+  { value: 'amortization', label: 'Amortization' },
 ]
 
 export function RealEstatePage() {
@@ -49,10 +51,16 @@ export function RealEstatePage() {
 
   const restoreBackup = async (file: File) => {
     try {
-      const parsed = parseBackup(JSON.parse(await file.text()))
+      const parsed = parseFile(JSON.parse(await file.text()))
       if (!parsed) throw new Error('bad shape')
-      if (window.confirm('Replace all Real Estate data in this browser with the backup?')) {
-        dispatch({ type: 'replaceAll', data: parsed })
+      if (parsed.kind === 'loans') {
+        // A loans file only adds loan schedules; everything else stays as it is.
+        if (window.confirm(`Add ${parsed.loans.length} loan schedule(s) from this file? Nothing else will change.`)) {
+          dispatch({ type: 'mergeLoans', properties: parsed.properties, loans: parsed.loans })
+          setTab('amortization')
+        }
+      } else if (window.confirm('Replace all Real Estate data in this browser with the backup?')) {
+        dispatch({ type: 'replaceAll', data: parsed.data })
         setHidden(new Set())
       }
     } catch {
@@ -70,6 +78,8 @@ export function RealEstatePage() {
   return (
     <div className="page">
       <div className="toolbar">
+        {tab !== 'amortization' && (
+          <>
         <MultiSelect
           label="Properties"
           noun="properties"
@@ -78,6 +88,8 @@ export function RealEstatePage() {
           onChange={(ids) => setHidden(new Set(data.properties.map((p) => p.id).filter((id) => !ids.includes(id))))}
         />
         <MultiSelect label="Years" noun="years" options={yearOptions} selected={years} onChange={setYears} />
+          </>
+        )}
         <div className="spacer" />
         <button className="secondary small" onClick={() => setManaging((m) => !m)}>
           Manage properties
@@ -85,8 +97,12 @@ export function RealEstatePage() {
         <button className="secondary small" onClick={downloadBackup}>
           Download backup
         </button>
-        <button className="secondary small" onClick={() => fileInput.current?.click()}>
-          Restore backup
+        <button
+          className="secondary small"
+          title="Pick a FinTrax backup to replace everything, or a loans file to add loan schedules"
+          onClick={() => fileInput.current?.click()}
+        >
+          Restore / import
         </button>
         <input
           ref={fileInput}
@@ -117,7 +133,9 @@ export function RealEstatePage() {
         ))}
       </div>
 
-      {data.properties.length === 0 ? (
+      {tab === 'amortization' ? (
+        <AmortizationTab />
+      ) : data.properties.length === 0 ? (
         <div className="card empty">
           <p>No properties yet. Use Manage properties to add your first one.</p>
         </div>
