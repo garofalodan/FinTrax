@@ -7,6 +7,8 @@
  *                       The ledger is the single source of truth: the Cash Flow sheet,
  *                       summaries and ROI are all totals of ledger entries.
  *   - BalanceSnapshot : point-in-time market value and loan balance (for equity / ROI).
+ *   - Loan            : a fixed-rate mortgage. Its amortization schedule is calculated from
+ *                       these terms, so nothing per-payment needs to be stored.
  *
  * Every entry remembers where it came from (`source`), so lines imported from a
  * property manager's report can sit beside manual entries and be re-imported
@@ -108,11 +110,31 @@ export interface BalanceSnapshot {
   notes?: string
 }
 
+/** A fixed-rate, fully amortizing mortgage. */
+export interface Loan {
+  id: ID
+  propertyId: ID
+  /** e.g. "First mortgage" */
+  name: string
+  lender?: string
+  originalPrincipal: number
+  /** Yearly rate as a decimal: 0.03625 for 3.625% */
+  annualRate: number
+  termMonths: number
+  /** Date of payment #1, YYYY-MM-DD */
+  firstPaymentDate: string
+  /** Taxes/insurance collected with each payment (0 if none) */
+  monthlyEscrow: number
+  notes?: string
+  createdAt: string
+}
+
 /** Everything the Real Estate section stores. */
 export interface RealEstateData {
   properties: Property[]
   ledger: LedgerEntry[]
   balances: BalanceSnapshot[]
+  loans: Loan[]
   /** Set once the sample properties have been added, so they are not added again after being removed. */
   samplesSeeded?: boolean
 }

@@ -5,6 +5,7 @@ import type {
   ID,
   LedgerEntry,
   LineItem,
+  Loan,
   MonthlyCashFlow,
   Property,
   RealEstateData,
@@ -22,9 +23,10 @@ import type {
 
 export const STORAGE_KEY = 'fintrax.realEstate.v1'
 
-export const emptyData = (): RealEstateData => ({ properties: [], ledger: [], balances: [] })
+export const emptyData = (): RealEstateData => ({ properties: [], ledger: [], balances: [], loans: [] })
 
 export type EntryInput = Omit<LedgerEntry, 'id' | 'createdAt'>
+export type LoanInput = Omit<Loan, 'id' | 'createdAt'>
 
 export type Action =
   | { type: 'addProperty'; property: Omit<Property, 'id' | 'createdAt'> }
@@ -60,6 +62,23 @@ export type Action =
       field: 'marketValue' | 'loanBalance'
       value: number | undefined
     }
+  | { type: 'addLoan'; loan: LoanInput }
+  | { type: 'updateLoan'; id: ID; changes: Partial<LoanInput> }
+  | { type: 'deleteLoan'; id: ID }
+  | {
+      /** Adds a property and its first loan in one step. */
+      type: 'addPropertyWithLoan'
+      /** Optional id for the new property, so the screen can select it right away. */
+      propertyId?: ID
+      property: Omit<Property, 'id' | 'createdAt'>
+      loan: Omit<LoanInput, 'propertyId'>
+    }
+  | {
+      /** Merge loans (and any properties they need) from a loans file, leaving everything else alone. */
+      type: 'mergeLoans'
+      properties: Property[]
+      loans: Loan[]
+    }
   | { type: 'removeSamples' }
   | { type: 'replaceAll'; data: RealEstateData }
 
@@ -91,6 +110,7 @@ export function reducer(data: RealEstateData, action: Action): RealEstateData {
         properties: data.properties.filter((p) => p.id !== action.id),
         ledger: data.ledger.filter((e) => e.propertyId !== action.id),
         balances: data.balances.filter((b) => b.propertyId !== action.id),
+        loans: data.loans.filter((l) => l.propertyId !== action.id),
       }
     case 'addEntry':
       return { ...data, ledger: [...data.ledger, { ...action.entry, id: newId(), createdAt: now() }] }
@@ -163,11 +183,51 @@ export function reducer(data: RealEstateData, action: Action): RealEstateData {
         properties: data.properties.filter((p) => !sampleIds.has(p.id)),
         ledger: data.ledger.filter((e) => !sampleIds.has(e.propertyId)),
         balances: data.balances.filter((b) => !sampleIds.has(b.propertyId)),
+        loans: data.loans.filter((l) => !sampleIds.has(l.propertyId)),
       }
     }
+    case 'addLoan':
+      return { ...data, loans: [...data.loans, { ...action.loan, id: newId(), createdAt: now() }] }
+    case 'updateLoan':
+      return { ...data, loans: data.loans.map((l) => (l.id === action.id ? { ...l, ...action.changes } : l)) }
+    case 'deleteLoan':
+      return { ...data, loans: data.loans.filter((l) => l.id !== action.id) }
+    case 'addPropertyWithLoan': {
+      const propertyId = action.propertyId ?? newId()
+      return {
+        ...data,
+        properties: [...data.properties, { ...action.property, id: propertyId, createdAt: now() }],
+        loans: [...data.loans, { ...action.loan, propertyId, id: newId(), createdAt: now() }],
+      }
+    }
+    case 'mergeLoans':
+      return mergeLoans(data, action.properties, action.loans)
     case 'replaceAll':
       return action.data
   }
+}
+
+/**
+ * Adds loans from a loans file. A loan's property is matched by id, then by
+ * name; if neither matches, the property from the file is added. Loans
+ * already present (same id) are replaced, so importing twice is harmless.
+ */
+export function mergeLoans(data: RealEstateData, fileProperties: Property[], fileLoans: Loan[]): RealEstateData {
+  const properties = [...data.properties]
+  const idMap = new Map<ID, ID>()
+  for (const fp of fileProperties) {
+    const match =
+      properties.find((p) => p.id === fp.id) ??
+      properties.find((p) => p.name.trim().toLowerCase() === fp.name.trim().toLowerCase())
+    if (match) idMap.set(fp.id, match.id)
+    else {
+      properties.push(fp)
+      idMap.set(fp.id, fp.id)
+    }
+  }
+  const incoming = fileLoans.map((l) => ({ ...l, propertyId: idMap.get(l.propertyId) ?? l.propertyId }))
+  const ids = new Set(incoming.map((l) => l.id))
+  return { ...data, properties, loans: [...data.loans.filter((l) => !ids.has(l.id)), ...incoming] }
 }
 
 /** Data as saved by older versions may have monthly totals (`cashFlows`) instead of a ledger. */
@@ -197,6 +257,7 @@ export function migrate(stored: StoredData): RealEstateData {
   return {
     properties: rest.properties ?? [],
     balances: rest.balances ?? [],
+    loans: rest.loans ?? [],
     ledger,
     ...(rest.samplesSeeded !== undefined ? { samplesSeeded: rest.samplesSeeded } : {}),
   }
@@ -252,12 +313,29 @@ export function saveData(data: RealEstateData) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
 }
 
-/** Reads a backup file (current or older format). Returns null if it isn't one. */
-export function parseBackup(value: unknown): RealEstateData | null {
+export type ParsedFile =
+  | { kind: 'backup'; data: RealEstateData }
+  | { kind: 'loans'; properties: Property[]; loans: Loan[] }
+
+/**
+ * Reads a file picked with Restore backup:
+ *   - a full backup (current or older format) replaces everything;
+ *   - a loans file (properties + loans, no ledger) is merged in.
+ * Returns null if it is neither.
+ */
+export function parseFile(value: unknown): ParsedFile | null {
   const v = value as StoredData
   if (!v || typeof v !== 'object' || !Array.isArray(v.properties)) return null
-  if (!Array.isArray(v.ledger) && !Array.isArray(v.cashFlows)) return null
-  return { ...migrate(v), samplesSeeded: true }
+  if (Array.isArray(v.ledger) || Array.isArray(v.cashFlows))
+    return { kind: 'backup', data: { ...migrate(v), samplesSeeded: true } }
+  if (Array.isArray(v.loans)) return { kind: 'loans', properties: v.properties, loans: v.loans }
+  return null
+}
+
+/** Reads a full backup file (current or older format). Returns null if it isn't one. */
+export function parseBackup(value: unknown): RealEstateData | null {
+  const parsed = parseFile(value)
+  return parsed?.kind === 'backup' ? parsed.data : null
 }
 
 export const RealEstateContext = createContext<{
