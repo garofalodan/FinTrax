@@ -1,0 +1,158 @@
+import { useState } from 'react'
+import {
+  DSCR_MONTHS,
+  MCKENNA_INVESTMENTS,
+  MISSING_REPORTS,
+  dscrFor,
+  dscrLevel,
+  monthLabel,
+  monthsUntil,
+  parseDscr,
+  type McKennaInvestment,
+} from '../../lib/mckennaInvestments'
+import { useRealEstate } from '../../lib/realEstateStore'
+
+const fmt = (v: number | undefined) => (v === undefined ? '' : `${v.toFixed(2)}x`)
+
+/** McKenna Capital passive investments: DSCR for the last three reports and loan maturity. */
+export function McKennaTab() {
+  const { data } = useRealEstate()
+  const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const edits = data.investmentDscr ?? []
+  const rows = [...MCKENNA_INVESTMENTS].sort((a, b) => a.maturity.localeCompare(b.maturity))
+  const latest = DSCR_MONTHS[DSCR_MONTHS.length - 1]
+
+  const latestValues = rows.map((r) => dscrFor(r, latest, edits).value).filter((v): v is number => v !== undefined)
+  const below1 = latestValues.filter((v) => v < 1).length
+  const within12 = rows.filter((r) => monthsUntil(r.maturity, today) <= 12).length
+  const next = rows[0]
+
+  return (
+    <>
+      <div className="stats">
+        <Stat label="Investments" value={String(rows.length)} />
+        <Stat label={`DSCR below 1.00x (${monthLabel(latest)})`} value={`${below1} of ${latestValues.length}`} />
+        <Stat label="Loans maturing within 12 months" value={String(within12)} />
+        {next && <Stat label="Next maturity" value={`${monthLabel(next.maturity)} · ${next.name}`} />}
+      </div>
+      <p className="hint">
+        DSCR (debt service coverage ratio) is net operating income ÷ debt payments, trailing 12 months, from page 3 of
+        each monthly investor report emailed by McKenna Capital. Below 1.00x the property is not covering its loan
+        payments from operations; lenders usually want 1.20–1.25x. Click a DSCR cell to correct it or add the next
+        month. Sorted by loan maturity, soonest first.
+      </p>
+      <div className="sheet-wrap">
+        <table className="sheet mckenna">
+          <thead>
+            <tr>
+              <th className="sticky-col">Investment</th>
+              {DSCR_MONTHS.map((m) => (
+                <th key={m}>DSCR {monthLabel(m)}</th>
+              ))}
+              <th title={`Change from ${monthLabel(DSCR_MONTHS[0])} to ${monthLabel(latest)}`}>Trend</th>
+              <th>Loan matures</th>
+              <th>Months left</th>
+              <th>Fully extended</th>
+              <th className="notes-col">Loan notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <Row key={r.id} investment={r} today={today} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
+function Row({ investment, today }: { investment: McKennaInvestment; today: string }) {
+  const { data } = useRealEstate()
+  const edits = data.investmentDscr ?? []
+  const values = DSCR_MONTHS.map((m) => dscrFor(investment, m, edits).value)
+  const first = values.find((v) => v !== undefined)
+  const last = [...values].reverse().find((v) => v !== undefined)
+  const change = first !== undefined && last !== undefined && values.filter((v) => v !== undefined).length > 1 ? last - first : undefined
+  const left = monthsUntil(investment.maturity, today)
+
+  return (
+    <tr>
+      <td className="sticky-col">
+        <div className="strong-text">{investment.name}</div>
+        <div className="muted small-text">{investment.location}</div>
+      </td>
+      {DSCR_MONTHS.map((m) => (
+        <DscrCell key={m} investment={investment} month={m} />
+      ))}
+      <td className={change === undefined ? 'num muted' : change < 0 ? 'num negative' : 'num'}>
+        {change === undefined ? '—' : `${change > 0 ? '▲' : change < 0 ? '▼' : '■'} ${Math.abs(change).toFixed(2)}`}
+      </td>
+      <td className="num">{monthLabel(investment.maturity)}</td>
+      <td className={left <= 6 ? 'num negative strong-text' : left <= 12 ? 'num dscr-watch' : 'num'}>
+        {left < 0 ? 'Past due' : left}
+      </td>
+      <td className="num">{investment.fullyExtended ? monthLabel(investment.fullyExtended) : '—'}</td>
+      <td className="notes-col">{investment.loanNote}</td>
+    </tr>
+  )
+}
+
+function DscrCell({ investment, month }: { investment: McKennaInvestment; month: string }) {
+  const { data, dispatch } = useRealEstate()
+  const { value, edited } = dscrFor(investment, month, data.investmentDscr)
+  const [draft, setDraft] = useState<string | null>(null)
+  const missing = MISSING_REPORTS[investment.id]?.includes(month)
+  const invalid = draft !== null && parseDscr(draft) === null
+  const level = value === undefined ? undefined : dscrLevel(value)
+
+  const commit = () => {
+    if (draft === null) return
+    const parsed = parseDscr(draft)
+    if (parsed === null) return
+    const reported = investment.reported[month]
+    // Typing the reported number back (or clearing an edit) drops the override.
+    const next = parsed === undefined || parsed === reported ? undefined : parsed
+    if (next !== undefined || edited) {
+      dispatch({ type: 'setInvestmentDscr', investmentId: investment.id, month, value: next })
+    }
+    setDraft(null)
+  }
+
+  return (
+    <td
+      className={`cell dscr-${level ?? 'none'}`}
+      title={
+        missing
+          ? `No ${monthLabel(month)} report email was found for ${investment.name}`
+          : edited
+            ? `Edited here. The report said ${fmt(investment.reported[month]) || 'nothing'}.`
+            : undefined
+      }
+    >
+      <input
+        className={invalid ? 'cell-input invalid' : 'cell-input'}
+        value={draft ?? fmt(value)}
+        placeholder={missing ? 'no report' : '—'}
+        aria-label={`${investment.name} DSCR ${monthLabel(month)}`}
+        onFocus={() => setDraft(value === undefined ? '' : value.toFixed(2))}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (e.key === 'Escape') setDraft(null)
+        }}
+      />
+      {edited && <span className="badge">edited</span>}
+    </td>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="stat">
+      <div className="stat-label">{label}</div>
+      <div className="stat-value">{value}</div>
+    </div>
+  )
+}

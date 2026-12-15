@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import type { RealEstateData } from '../types/realEstate'
+import { MCKENNA_INVESTMENTS, dscrFor, dscrLevel, monthsUntil, parseDscr } from './mckennaInvestments'
+import { emptyData, migrate, reducer } from './realEstateStore'
+
+const meadows = MCKENNA_INVESTMENTS.find((i) => i.id === 'the-meadows')!
+
+describe('McKenna investments', () => {
+  it('parses DSCR typed as 1.18, 1.18x or 118%', () => {
+    expect(parseDscr('1.18')).toBe(1.18)
+    expect(parseDscr(' 1.18x ')).toBe(1.18)
+    expect(parseDscr('118%')).toBe(1.18)
+    expect(parseDscr('')).toBeUndefined()
+    expect(parseDscr('abc')).toBeNull()
+  })
+
+  it('grades DSCR against 1.00x and 1.25x', () => {
+    expect(dscrLevel(0.83)).toBe('bad')
+    expect(dscrLevel(1.17)).toBe('watch')
+    expect(dscrLevel(1.46)).toBe('ok')
+  })
+
+  it('counts months to maturity', () => {
+    expect(monthsUntil('2027-09', '2026-12-15')).toBe(9)
+    expect(monthsUntil('2026-11', '2026-12-15')).toBe(-1)
+  })
+
+  it('uses the reported DSCR until a value is typed, and reverts when cleared', () => {
+    let data: RealEstateData = emptyData()
+    expect(dscrFor(meadows, '2026-10', data.investmentDscr)).toEqual({ value: 1.46, edited: false })
+    data = reducer(data, { type: 'setInvestmentDscr', investmentId: 'the-meadows', month: '2026-10', value: 1.5 })
+    expect(dscrFor(meadows, '2026-10', data.investmentDscr)).toEqual({ value: 1.5, edited: true })
+    data = reducer(data, { type: 'setInvestmentDscr', investmentId: 'the-meadows', month: '2026-10', value: 1.52 })
+    expect(data.investmentDscr).toHaveLength(1)
+    data = reducer(data, { type: 'setInvestmentDscr', investmentId: 'the-meadows', month: '2026-10', value: undefined })
+    expect(dscrFor(meadows, '2026-10', data.investmentDscr)).toEqual({ value: 1.46, edited: false })
+  })
+
+  it('keeps typed DSCR values through a backup restore', () => {
+    const saved = { ...emptyData(), investmentDscr: [{ investmentId: 'encore', month: '2026-11', dscr: 0.9 }] }
+    expect(migrate(JSON.parse(JSON.stringify(saved))).investmentDscr).toEqual(saved.investmentDscr)
+  })
+})

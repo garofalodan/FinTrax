@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type {
   BalanceSnapshot,
+  InvestmentDscr,
   DataSource,
   ID,
   LedgerEntry,
@@ -78,6 +79,13 @@ export type Action =
       type: 'mergeLoans'
       properties: Property[]
       loans: Loan[]
+    }
+  | {
+      /** A DSCR cell on the McKenna Capital tab was edited. `undefined` clears it. */
+      type: 'setInvestmentDscr'
+      investmentId: string
+      month: string
+      value: number | undefined
     }
   | { type: 'removeSamples' }
   | { type: 'replaceAll'; data: RealEstateData }
@@ -202,6 +210,12 @@ export function reducer(data: RealEstateData, action: Action): RealEstateData {
     }
     case 'mergeLoans':
       return mergeLoans(data, action.properties, action.loans)
+    case 'setInvestmentDscr': {
+      const { investmentId, month, value } = action
+      const rest = (data.investmentDscr ?? []).filter((d) => !(d.investmentId === investmentId && d.month === month))
+      const next: InvestmentDscr[] = value === undefined ? rest : [...rest, { investmentId, month, dscr: value }]
+      return { ...data, investmentDscr: next }
+    }
     case 'replaceAll':
       return action.data
   }
@@ -259,6 +273,7 @@ export function migrate(stored: StoredData): RealEstateData {
     balances: rest.balances ?? [],
     loans: rest.loans ?? [],
     ledger,
+    ...(rest.investmentDscr ? { investmentDscr: rest.investmentDscr } : {}),
     ...(rest.samplesSeeded !== undefined ? { samplesSeeded: rest.samplesSeeded } : {}),
   }
 }

@@ -129,12 +129,25 @@ export interface Loan {
   createdAt: string
 }
 
+/**
+ * Debt service coverage ratio for one passive (syndicated) investment in one month,
+ * e.g. from a sponsor's monthly executive summary. NOI ÷ debt service.
+ */
+export interface InvestmentDscr {
+  /** Matches an id in lib/mckennaInvestments.ts */
+  investmentId: string
+  month: string // YYYY-MM
+  dscr: number
+}
+
 /** Everything the Real Estate section stores. */
 export interface RealEstateData {
   properties: Property[]
   ledger: LedgerEntry[]
   balances: BalanceSnapshot[]
   loans: Loan[]
+  /** DSCR by month for passive investments (McKenna Capital tab). */
+  investmentDscr?: InvestmentDscr[]
   /** Set once the sample properties have been added, so they are not added again after being removed. */
   samplesSeeded?: boolean
 }
