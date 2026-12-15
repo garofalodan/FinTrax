@@ -8,19 +8,21 @@ import { AmortizationTab } from './AmortizationTab'
 import { BalanceSheet } from './BalanceSheet'
 import { CashFlowSheet } from './CashFlowSheet'
 import { LedgerTable } from './LedgerTable'
+import { McKennaTab } from './McKennaTab'
 import { ManageProperties } from './ManageProperties'
 import { RoiTable } from './RoiTable'
 
 const CURRENT_YEAR = new Date().getFullYear()
 const YEARS_BACK = 10
 
-type Tab = 'cashflow' | 'ledger' | 'balance' | 'roi' | 'amortization'
+type Tab = 'cashflow' | 'ledger' | 'balance' | 'roi' | 'amortization' | 'mckenna'
 const TABS: { value: Tab; label: string }[] = [
   { value: 'cashflow', label: 'Cash Flow' },
   { value: 'ledger', label: 'Ledger' },
   { value: 'balance', label: 'Balance Sheet' },
   { value: 'roi', label: 'ROI' },
   { value: 'amortization', label: 'Amortization' },
+  { value: 'mckenna', label: 'McKenna Capital' },
 ]
 
 export function RealEstatePage() {
@@ -78,7 +80,7 @@ export function RealEstatePage() {
   return (
     <div className="page">
       <div className="toolbar">
-        {tab !== 'amortization' && (
+        {tab !== 'amortization' && tab !== 'mckenna' && (
           <>
         <MultiSelect
           label="Properties"
@@ -135,6 +137,8 @@ export function RealEstatePage() {
 
       {tab === 'amortization' ? (
         <AmortizationTab />
+      ) : tab === 'mckenna' ? (
+        <McKennaTab />
       ) : data.properties.length === 0 ? (
         <div className="card empty">
           <p>No properties yet. Use Manage properties to add your first one.</p>

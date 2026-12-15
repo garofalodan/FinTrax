@@ -660,3 +660,42 @@ select.cell-input {
 .sheet.amort th:first-child {
   text-align: left;
 }
+
+/* McKenna Capital tab */
+.sheet.mckenna td {
+  vertical-align: middle;
+}
+.sheet.mckenna td.cell {
+  position: relative;
+}
+.sheet.mckenna .cell-input {
+  min-width: 88px;
+  font-weight: 600;
+}
+.sheet.mckenna .badge {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  pointer-events: none;
+}
+.sheet.mckenna .notes-col {
+  white-space: normal;
+  min-width: 320px;
+  max-width: 460px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dscr-bad .cell-input {
+  color: var(--negative);
+}
+.dscr-watch,
+.dscr-watch .cell-input {
+  color: #e0a63a;
+}
+.strong-text {
+  font-weight: 600;
+}
+.small-text {
+  font-size: 12px;
+}
