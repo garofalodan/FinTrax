@@ -6,6 +6,8 @@ import {
   dscrFor,
   dscrLevel,
   investedTotal,
+  originalTotal,
+  type InvestedAmount,
   monthLabel,
   monthsUntil,
   parseDscr,
@@ -29,12 +31,14 @@ export function McKennaPage() {
   const within12 = rows.filter((r) => monthsUntil(r.maturity, today) <= 12).length
   const next = rows[0]
   const totalInvested = rows.reduce((sum, r) => sum + investedTotal(r), 0)
+  const totalOriginal = rows.reduce((sum, r) => sum + originalTotal(r), 0)
 
   return (
     <div className="page">
       <div className="stats">
         <Stat label="Investments" value={String(rows.length)} />
-        <Stat label="Total invested" value={usd(totalInvested)} />
+        <Stat label="Original investment" value={usd(totalOriginal)} />
+        <Stat label="Final investment" value={usd(totalInvested)} />
         <Stat label={`DSCR below 1.00x (${monthLabel(latest)})`} value={`${below1} of ${latestValues.length}`} />
         <Stat label="Loans maturing within 12 months" value={String(within12)} />
         {next && <Stat label="Next maturity" value={`${monthLabel(next.maturity)} · ${next.name}`} />}
@@ -50,7 +54,8 @@ export function McKennaPage() {
           <thead>
             <tr>
               <th className="sticky-col">Investment</th>
-              <th>Invested</th>
+              <th>Original investment</th>
+              <th>Final investment</th>
               <th>Loan matures</th>
               <th>Months left</th>
               <th>Fully extended</th>
@@ -87,18 +92,8 @@ function Row({ investment, today }: { investment: McKennaInvestment; today: stri
         <div className="strong-text">{investment.name}</div>
         <div className="muted small-text">{investment.location}</div>
       </td>
-      <td className="num">
-        <div>{usd(investedTotal(investment))}</div>
-        {investment.invested.length > 1 ? (
-          investment.invested.map((i) => (
-            <div key={i.shareClass} className="muted small-text">
-              Class {i.shareClass} {usd(i.amount)}
-            </div>
-          ))
-        ) : (
-          <div className="muted small-text">Class {investment.invested[0]?.shareClass}</div>
-        )}
-      </td>
+      <AmountCell amounts={investment.original ?? investment.invested} />
+      <AmountCell amounts={investment.invested} />
       <td className="num">{monthLabel(investment.maturity)}</td>
       <td className={left <= 6 ? 'num negative strong-text' : left <= 12 ? 'num dscr-watch' : 'num'}>
         {left < 0 ? 'Past due' : left}
@@ -161,6 +156,24 @@ function DscrCell({ investment, month }: { investment: McKennaInvestment; month:
         }}
       />
       {edited && <span className="badge">edited</span>}
+    </td>
+  )
+}
+
+function AmountCell({ amounts }: { amounts: InvestedAmount[] }) {
+  const total = amounts.reduce((sum, i) => sum + i.amount, 0)
+  return (
+    <td className="num">
+      <div>{usd(total)}</div>
+      {amounts.length > 1 ? (
+        amounts.map((i) => (
+          <div key={i.shareClass} className="muted small-text">
+            Class {i.shareClass} {usd(i.amount)}
+          </div>
+        ))
+      ) : (
+        <div className="muted small-text">Class {amounts[0]?.shareClass}</div>
+      )}
     </td>
   )
 }

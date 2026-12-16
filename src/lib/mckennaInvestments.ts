@@ -21,12 +21,30 @@ export interface McKennaInvestment {
   /** DSCR by month (YYYY-MM) as printed in the investor reports. */
   reported: Record<string, number>
   /** Dan's investment by share class, from the "REI MC" sheet of his spreadsheet. */
-  invested: { shareClass: 'A' | 'B'; amount: number; date: string }[]
+  invested: InvestedAmount[]
+  /**
+   * Original investment by share class, when it differs from `invested` (the final amount).
+   * Broadway and Encore were 1031 exchanges (from Rise on Peoria and Rise on Thomas) that started at $50,000 each.
+   */
+  original?: InvestedAmount[]
 }
 
-/** Total invested across share classes. */
+export interface InvestedAmount {
+  shareClass: 'A' | 'B'
+  amount: number
+  date: string
+}
+
+const sum = (amounts: InvestedAmount[]) => amounts.reduce((total, i) => total + i.amount, 0)
+
+/** Final invested amount across share classes. */
 export function investedTotal(investment: McKennaInvestment): number {
-  return investment.invested.reduce((sum, i) => sum + i.amount, 0)
+  return sum(investment.invested)
+}
+
+/** Original invested amount across share classes (same as final unless `original` is set). */
+export function originalTotal(investment: McKennaInvestment): number {
+  return sum(investment.original ?? investment.invested)
 }
 
 /** The three most recent months with investor reports (October 2026 reports arrived Dec 3, 2026). */
@@ -100,6 +118,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     loanNote: PORTFOLIO_REFI,
     reported: { '2026-08': 0.96, '2026-09': 0.91, '2026-10': 0.86 },
     invested: [{ shareClass: 'A', amount: 43776, date: '2022-05' }, { shareClass: 'B', amount: 43776, date: '2022-05' }],
+    original: [{ shareClass: 'A', amount: 25000, date: '2022-05' }, { shareClass: 'B', amount: 25000, date: '2022-05' }],
   },
   {
     id: 'encore',
@@ -111,6 +130,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
       'Matures February 2028, with an extension option through February 2030 (per the October 2026 report; a September 2025 capital call email had said August 2029).',
     reported: { '2026-08': 0.89, '2026-09': 0.88, '2026-10': 0.87 },
     invested: [{ shareClass: 'A', amount: 42954, date: '2022-07' }, { shareClass: 'B', amount: 42954, date: '2022-07' }],
+    original: [{ shareClass: 'A', amount: 25000, date: '2022-07' }, { shareClass: 'B', amount: 25000, date: '2022-07' }],
   },
   {
     id: 'highland-meadows',
