@@ -14,8 +14,8 @@ import { useRealEstate } from '../../lib/realEstateStore'
 
 const fmt = (v: number | undefined) => (v === undefined ? '' : `${v.toFixed(2)}x`)
 
-/** McKenna Capital passive investments: DSCR for the last three reports and loan maturity. */
-export function McKennaTab() {
+/** McKenna Capital passive investments: loan maturity and DSCR for the last three reports. */
+export function McKennaPage() {
   const { data } = useRealEstate()
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
   const edits = data.investmentDscr ?? []
@@ -28,7 +28,7 @@ export function McKennaTab() {
   const next = rows[0]
 
   return (
-    <>
+    <div className="page">
       <div className="stats">
         <Stat label="Investments" value={String(rows.length)} />
         <Stat label={`DSCR below 1.00x (${monthLabel(latest)})`} value={`${below1} of ${latestValues.length}`} />
@@ -46,14 +46,14 @@ export function McKennaTab() {
           <thead>
             <tr>
               <th className="sticky-col">Investment</th>
-              {DSCR_MONTHS.map((m) => (
-                <th key={m}>DSCR {monthLabel(m)}</th>
-              ))}
-              <th title={`Change from ${monthLabel(DSCR_MONTHS[0])} to ${monthLabel(latest)}`}>Trend</th>
               <th>Loan matures</th>
               <th>Months left</th>
               <th>Fully extended</th>
               <th className="notes-col">Loan notes</th>
+              {DSCR_MONTHS.map((m) => (
+                <th key={m}>DSCR {monthLabel(m)}</th>
+              ))}
+              <th title={`Change from ${monthLabel(DSCR_MONTHS[0])} to ${monthLabel(latest)}`}>Trend</th>
             </tr>
           </thead>
           <tbody>
@@ -63,7 +63,7 @@ export function McKennaTab() {
           </tbody>
         </table>
       </div>
-    </>
+    </div>
   )
 }
 
@@ -82,18 +82,18 @@ function Row({ investment, today }: { investment: McKennaInvestment; today: stri
         <div className="strong-text">{investment.name}</div>
         <div className="muted small-text">{investment.location}</div>
       </td>
-      {DSCR_MONTHS.map((m) => (
-        <DscrCell key={m} investment={investment} month={m} />
-      ))}
-      <td className={change === undefined ? 'num muted' : change < 0 ? 'num negative' : 'num'}>
-        {change === undefined ? '—' : `${change > 0 ? '▲' : change < 0 ? '▼' : '■'} ${Math.abs(change).toFixed(2)}`}
-      </td>
       <td className="num">{monthLabel(investment.maturity)}</td>
       <td className={left <= 6 ? 'num negative strong-text' : left <= 12 ? 'num dscr-watch' : 'num'}>
         {left < 0 ? 'Past due' : left}
       </td>
       <td className="num">{investment.fullyExtended ? monthLabel(investment.fullyExtended) : '—'}</td>
       <td className="notes-col">{investment.loanNote}</td>
+      {DSCR_MONTHS.map((m) => (
+        <DscrCell key={m} investment={investment} month={m} />
+      ))}
+      <td className={change === undefined ? 'num muted' : change < 0 ? 'num negative' : 'num'}>
+        {change === undefined ? '—' : `${change > 0 ? '▲' : change < 0 ? '▼' : '■'} ${Math.abs(change).toFixed(2)}`}
+      </td>
     </tr>
   )
 }
