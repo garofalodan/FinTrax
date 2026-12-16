@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import manifest from '../../../apps-script/appsscript.json?raw'
-import { MCKENNA_INVESTMENTS, defaultRefreshMonth, loanTermsFor, monthLabel } from '../../lib/mckennaInvestments'
+import {
+  DSCR_MONTHS,
+  MCKENNA_INVESTMENTS,
+  defaultRefreshMonth,
+  loanTermsFor,
+  monthLabel,
+  type McKennaInvestment,
+} from '../../lib/mckennaInvestments'
 import {
   isScriptUrl,
   loadFetcherSettings,
@@ -26,6 +33,9 @@ export function McKennaRefresh({ onFetched }: { onFetched: (month: string) => vo
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<RefreshResult | null>(null)
 
+  // Months already typed into lib/mckennaInvestments.ts are a test: read the reports and compare, but save nothing.
+  const isTest = month <= DSCR_MONTHS[DSCR_MONTHS.length - 1]
+
   const run = async () => {
     if (!settings) {
       setSetupOpen(true)
@@ -36,7 +46,7 @@ export function McKennaRefresh({ onFetched }: { onFetched: (month: string) => vo
     setBusy('Starting…')
     try {
       const res = await refreshMonth(settings, month, setBusy)
-      if (res.reports.length > 0) {
+      if (res.reports.length > 0 && !isTest) {
         dispatch({ type: 'saveInvestmentReports', reports: res.reports })
         onFetched(month)
       }
@@ -52,7 +62,7 @@ export function McKennaRefresh({ onFetched }: { onFetched: (month: string) => vo
     <>
       <div className="refresh-bar">
         <button type="button" onClick={run} disabled={busy !== null}>
-          {busy ? 'Refreshing…' : 'Refresh from Gmail'}
+          {busy ? 'Reading reports…' : isTest ? `Test with ${monthLabel(month)} reports` : 'Refresh from Gmail'}
         </button>
         <label className="inline small-text">
           Month
@@ -61,6 +71,9 @@ export function McKennaRefresh({ onFetched }: { onFetched: (month: string) => vo
         <button type="button" className="link small-text" onClick={() => setSetupOpen((o) => !o)}>
           {settings ? 'Gmail connection' : 'Set up Gmail connection'}
         </button>
+        {isTest && !busy && (
+          <span className="muted">Test only: compares with the figures already on the tab and saves nothing.</span>
+        )}
         {busy && <span className="muted">{busy}</span>}
         {error && <span className="error small-text">{error}</span>}
       </div>
@@ -77,6 +90,7 @@ export function McKennaRefresh({ onFetched }: { onFetched: (month: string) => vo
       {result && (
         <Results
           result={result}
+          test={isTest && result.month === month}
           previous={(id) => loanTermsFor(MCKENNA_INVESTMENTS.find((i) => i.id === id)!, (data.investmentReports ?? []).filter((r) => r.month < result.month))}
           onClose={() => setResult(null)}
         />
@@ -85,18 +99,41 @@ export function McKennaRefresh({ onFetched }: { onFetched: (month: string) => vo
   )
 }
 
+/** For a test month: does what the reader got match what was typed in from the report by hand? */
+function compare(investment: McKennaInvestment | undefined, month: string, report: RefreshResult['reports'][number] | undefined) {
+  if (!investment || !report) return null
+  const typed = investment.debtYieldInputs[month]
+  const checks: [string, number | undefined, number | undefined, (v: number) => string][] = [
+    ['DSCR', report.dscr, investment.reported[month], (v) => `${v.toFixed(2)}x`],
+    ['loan', report.loan, typed?.loan, usd],
+    ['NOI', report.noi, typed?.noi, usd],
+  ]
+  const diffs: string[] = []
+  let compared = 0
+  for (const [name, got, want, f] of checks) {
+    if (want === undefined) continue
+    compared++
+    if (got === undefined || Math.abs(got - want) > 0.005) diffs.push(`${name} ${got === undefined ? 'unread' : f(got)} vs ${f(want)} on the tab`)
+  }
+  return { compared, diffs }
+}
+
 function Results({
   result,
+  test,
   previous,
   onClose,
 }: {
   result: RefreshResult
+  test: boolean
   previous: (investmentId: string) => { maturity: string; fullyExtended?: string }
   onClose: () => void
 }) {
   const read = result.rows.filter((r) => r.report)
   const missing = result.rows.filter((r) => r.status === 'no-email')
   const label = monthLabel(result.month)
+  const comparisons = new Map(result.rows.map((r) => [r, test ? compare(r.investment, result.month, r.report) : null]))
+  const matches = [...comparisons.values()].filter((c) => c && c.compared > 0 && c.diffs.length === 0).length
   return (
     <div className="card refresh-results">
       <div className="section-head">
@@ -104,7 +141,9 @@ function Results({
           <strong>
             {read.length === 0
               ? `No ${label} reports in Gmail yet.`
-              : `Saved ${label} figures for ${read.length} of ${MCKENNA_INVESTMENTS.length} investments.`}
+              : test
+                ? `Test: read ${label} reports for ${read.length} of ${MCKENNA_INVESTMENTS.length} investments, ${matches} of them match the tab exactly. Nothing was saved.`
+                : `Saved ${label} figures for ${read.length} of ${MCKENNA_INVESTMENTS.length} investments.`}
           </strong>
           {read.length === 0 && (
             <div className="muted">
@@ -135,7 +174,8 @@ function Results({
               .filter((r) => r.status !== 'no-email')
               .map((r) => {
                 const rep = r.report
-                const before = r.investment ? previous(r.investment.id) : undefined
+                const before = r.investment && !test ? previous(r.investment.id) : undefined
+                const cmp = comparisons.get(r)
                 const matChanged = rep?.maturity && before && rep.maturity !== before.maturity
                 const extChanged = rep?.fullyExtended && before && rep.fullyExtended !== before.fullyExtended
                 return (
@@ -159,7 +199,10 @@ function Results({
                         </div>
                       )}
                     </td>
-                    <td className={r.status === 'ok' ? 'muted' : 'error small-text'}>
+                    <td className={r.status === 'ok' && (!cmp || cmp.diffs.length === 0) ? 'muted' : 'error small-text'}>
+                      {cmp && cmp.compared > 0 && (
+                        <div>{cmp.diffs.length === 0 ? '✓ Matches the tab' : `Differs: ${cmp.diffs.join('; ')}`}</div>
+                      )}
                       {r.status === 'ok'
                         ? 'Read from the report'
                         : r.status === 'partial'
