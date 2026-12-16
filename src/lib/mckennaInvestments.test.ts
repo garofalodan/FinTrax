@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import type { RealEstateData } from '../types/realEstate'
-import { MCKENNA_INVESTMENTS, debtYieldFor, debtYieldLevel, dscrFor, dscrLevel, investedTotal, monthsUntil, originalTotal, parseDscr } from './mckennaInvestments'
+import type { InvestmentReport, RealEstateData } from '../types/realEstate'
+import {
+  MCKENNA_INVESTMENTS,
+  debtYieldFor,
+  debtYieldLevel,
+  defaultRefreshMonth,
+  dscrFor,
+  dscrLevel,
+  investedTotal,
+  loanTermsFor,
+  monthsUntil,
+  nextMonth,
+  originalTotal,
+  parseDscr,
+  reportMonths,
+} from './mckennaInvestments'
 import { emptyData, migrate, reducer } from './realEstateStore'
 
 const meadows = MCKENNA_INVESTMENTS.find((i) => i.id === 'the-meadows')!
@@ -65,5 +79,43 @@ describe('McKenna investments', () => {
   it('keeps typed DSCR values through a backup restore', () => {
     const saved = { ...emptyData(), investmentDscr: [{ investmentId: 'encore', month: '2026-11', dscr: 0.9 }] }
     expect(migrate(JSON.parse(JSON.stringify(saved))).investmentDscr).toEqual(saved.investmentDscr)
+  })
+})
+
+describe('fetched reports', () => {
+  const r = (investmentId: string, month: string, extra: Partial<InvestmentReport> = {}): InvestmentReport => ({
+    investmentId,
+    month,
+    fetchedAt: '2027-01-05T00:00:00Z',
+    ...extra,
+  })
+
+  it('refreshes the month after the newest data, or finishes a partly fetched month', () => {
+    expect(defaultRefreshMonth([])).toBe('2026-11')
+    expect(defaultRefreshMonth([r('parkside', '2026-11')])).toBe('2026-11')
+    expect(defaultRefreshMonth(MCKENNA_INVESTMENTS.map((i) => r(i.id, '2026-11')))).toBe('2026-12')
+    expect(nextMonth('2026-12')).toBe('2027-01')
+  })
+
+  it('uses fetched DSCR, debt yield inputs and maturities', () => {
+    const parkside = MCKENNA_INVESTMENTS.find((i) => i.id === 'parkside')!
+    const reports = [r('parkside', '2026-11', { dscr: 1.01, noi: 2700000, loan: 45000000, maturity: '2028-10', fullyExtended: '2029-10' })]
+    expect(reportMonths(reports)).toEqual(['2026-08', '2026-09', '2026-10', '2026-11'])
+    expect(dscrFor(parkside, '2026-11', [], reports)).toEqual({ value: 1.01, edited: false })
+    expect(dscrFor(parkside, '2026-11', [{ investmentId: 'parkside', month: '2026-11', dscr: 1.2 }], reports).value).toBe(1.2)
+    expect(debtYieldFor(parkside, '2026-11', reports)).toBeCloseTo(6)
+    expect(debtYieldFor(parkside, '2026-10', reports)).toBeCloseTo((2697607 / 43695570) * 100)
+    expect(loanTermsFor(parkside, reports)).toEqual({ maturity: '2028-10', fullyExtended: '2029-10', fromReport: '2026-11' })
+    expect(loanTermsFor(parkside, [])).toEqual({ maturity: '2027-10', fullyExtended: undefined })
+  })
+})
+
+describe('saveInvestmentReports', () => {
+  it('replaces an earlier fetch for the same investment and month, and survives a backup round trip', () => {
+    const a = { investmentId: 'parkside', month: '2026-11', dscr: 1, fetchedAt: 'x' }
+    let data = reducer(emptyData(), { type: 'saveInvestmentReports', reports: [a] })
+    data = reducer(data, { type: 'saveInvestmentReports', reports: [{ ...a, dscr: 1.1 }] })
+    expect(data.investmentReports).toEqual([{ ...a, dscr: 1.1 }])
+    expect(migrate(JSON.parse(JSON.stringify(data))).investmentReports).toEqual(data.investmentReports)
   })
 })

@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { MultiSelect } from '../../components/MultiSelect'
+import { McKennaRefresh } from './McKennaRefresh'
 import {
-  DSCR_MONTHS,
   MCKENNA_INVESTMENTS,
   MISSING_REPORTS,
   dscrFor,
   debtYieldFor,
+  debtYieldInputsFor,
+  loanTermsFor,
+  reportedDscr,
+  reportMonths,
   debtYieldLevel,
   dscrLevel,
   DSCR_TARGET,
@@ -28,19 +32,25 @@ const fmt = (v: number | undefined) => (v === undefined ? '' : `${v.toFixed(2)}x
 export function McKennaPage() {
   const { data } = useRealEstate()
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
-  const [months, setMonths] = useState<string[]>(() => DSCR_MONTHS.slice(-2))
+  const reports = data.investmentReports ?? []
+  const allMonths = reportMonths(reports)
+  const [months, setMonths] = useState<string[]>(() => allMonths.slice(-2))
   const edits = data.investmentDscr ?? []
-  const rows = [...MCKENNA_INVESTMENTS].sort((a, b) => a.maturity.localeCompare(b.maturity))
-  const shown = DSCR_MONTHS.filter((m) => months.includes(m))
+  const rows = [...MCKENNA_INVESTMENTS].sort((a, b) =>
+    loanTermsFor(a, reports).maturity.localeCompare(loanTermsFor(b, reports).maturity),
+  )
+  const shown = allMonths.filter((m) => months.includes(m))
   // The count boxes use the latest month picked, or the latest report if none is picked.
-  const latest = shown[shown.length - 1] ?? DSCR_MONTHS[DSCR_MONTHS.length - 1]
+  const latest = shown[shown.length - 1] ?? allMonths[allMonths.length - 1]
 
-  const latestDscr = rows.map((r) => dscrFor(r, latest, edits).value).filter((v): v is number => v !== undefined)
-  const latestDy = rows.map((r) => debtYieldFor(r, latest)).filter((v): v is number => v !== undefined)
+  const latestDscr = rows
+    .map((r) => dscrFor(r, latest, edits, reports).value)
+    .filter((v): v is number => v !== undefined)
+  const latestDy = rows.map((r) => debtYieldFor(r, latest, reports)).filter((v): v is number => v !== undefined)
   const dscrBelow = latestDscr.filter((v) => v < DSCR_TARGET).length
   const dyBelowLow = latestDy.filter((v) => v < DEBT_YIELD_LOW).length
   const dyBelowTarget = latestDy.filter((v) => v < DEBT_YIELD_TARGET).length
-  const within12 = rows.filter((r) => monthsUntil(r.maturity, today) <= 12).length
+  const within12 = rows.filter((r) => monthsUntil(loanTermsFor(r, reports).maturity, today) <= 12).length
   const next = rows[0]
   const totalInvested = rows.reduce((sum, r) => sum + investedTotal(r), 0)
   const totalOriginal = rows.reduce((sum, r) => sum + originalTotal(r), 0)
@@ -68,13 +78,20 @@ export function McKennaPage() {
           tone={dyBelowTarget > 0 ? 'watch' : undefined}
         />
         <Stat label="Loans maturing within 12 months" value={String(within12)} />
-        {next && <Stat label="Next maturity" value={`${monthLabel(next.maturity)} · ${next.name}`} />}
+        {next && (
+          <Stat label="Next maturity" value={`${monthLabel(loanTermsFor(next, reports).maturity)} · ${next.name}`} />
+        )}
       </div>
+      <McKennaRefresh
+        onFetched={(m) =>
+          setMonths((current) => [...current.filter((c) => c !== m), m].sort().slice(-3))
+        }
+      />
       <div className="toolbar">
         <MultiSelect
           label="Months"
           noun="months"
-          options={DSCR_MONTHS.map((m) => ({ value: m, label: monthLabel(m) }))}
+          options={allMonths.map((m) => ({ value: m, label: monthLabel(m) }))}
           selected={months}
           onChange={setMonths}
         />
@@ -88,7 +105,8 @@ export function McKennaPage() {
         each monthly investor report emailed by McKenna Capital. Rise48 has said Fannie Mae and Freddie Mac want 1.25x
         or more to refinance. Debt yield is T12 NOI ÷ loan amount (hover a cell for the numbers); lenders currently
         want about 9% or more to refinance or extend a single property, and the Nov 2026 portfolio loan was sized at
-        6.5%. Click a DSCR cell to correct it or add the next month. Sorted by loan maturity, soonest first.
+        6.5%. Refresh from Gmail reads each new month's reports for you; click a DSCR cell to correct one. Sorted by
+        loan maturity, soonest first.
       </p>
       <div className="sheet-wrap">
         <table className="sheet mckenna">
@@ -138,11 +156,13 @@ export function McKennaPage() {
 function Row({ investment, today, months }: { investment: McKennaInvestment; today: string; months: string[] }) {
   const { data } = useRealEstate()
   const edits = data.investmentDscr ?? []
-  const values = months.map((m) => dscrFor(investment, m, edits).value)
+  const reports = data.investmentReports ?? []
+  const values = months.map((m) => dscrFor(investment, m, edits, reports).value)
   const first = values.find((v) => v !== undefined)
   const last = [...values].reverse().find((v) => v !== undefined)
   const change = first !== undefined && last !== undefined && values.filter((v) => v !== undefined).length > 1 ? last - first : undefined
-  const left = monthsUntil(investment.maturity, today)
+  const terms = loanTermsFor(investment, reports)
+  const left = monthsUntil(terms.maturity, today)
 
   return (
     <tr>
@@ -152,11 +172,13 @@ function Row({ investment, today, months }: { investment: McKennaInvestment; tod
       </td>
       <AmountCell amounts={investment.original ?? investment.invested} />
       <AmountCell amounts={investment.invested} />
-      <td className="num">{monthLabel(investment.maturity)}</td>
+      <td className="num" title={terms.fromReport ? `From the ${monthLabel(terms.fromReport)} report` : undefined}>
+        {monthLabel(terms.maturity)}
+      </td>
       <td className={left <= 6 ? 'num negative strong-text' : left <= 12 ? 'num watch-text' : 'num'}>
         {left < 0 ? 'Past due' : left}
       </td>
-      <td className="num">{investment.fullyExtended ? monthLabel(investment.fullyExtended) : '—'}</td>
+      <td className="num">{terms.fullyExtended ? monthLabel(terms.fullyExtended) : '—'}</td>
       {months.map((m) => (
         <DscrCell key={m} investment={investment} month={m} />
       ))}
@@ -168,14 +190,24 @@ function Row({ investment, today, months }: { investment: McKennaInvestment; tod
       {months.map((m) => (
         <DebtYieldCell key={m} investment={investment} month={m} />
       ))}
-      <td className="notes-col">{investment.loanNote}</td>
+      <td className="notes-col">
+        {investment.loanNote}
+        {terms.fromReport && (terms.maturity !== investment.maturity || terms.fullyExtended !== investment.fullyExtended) && (
+          <div className="watch-text">
+            The {monthLabel(terms.fromReport)} report shows a different maturity than this note; check the latest loan
+            update email.
+          </div>
+        )}
+      </td>
     </tr>
   )
 }
 
 function DscrCell({ investment, month }: { investment: McKennaInvestment; month: string }) {
   const { data, dispatch } = useRealEstate()
-  const { value, edited } = dscrFor(investment, month, data.investmentDscr)
+  const reports = data.investmentReports ?? []
+  const reported = reportedDscr(investment, month, reports)
+  const { value, edited } = dscrFor(investment, month, data.investmentDscr, reports)
   const [draft, setDraft] = useState<string | null>(null)
   const missing = MISSING_REPORTS[investment.id]?.includes(month)
   const invalid = draft !== null && parseDscr(draft) === null
@@ -185,7 +217,6 @@ function DscrCell({ investment, month }: { investment: McKennaInvestment; month:
     if (draft === null) return
     const parsed = parseDscr(draft)
     if (parsed === null) return
-    const reported = investment.reported[month]
     // Typing the reported number back (or clearing an edit) drops the override.
     const next = parsed === undefined || parsed === reported ? undefined : parsed
     if (next !== undefined || edited) {
@@ -201,7 +232,7 @@ function DscrCell({ investment, month }: { investment: McKennaInvestment; month:
         missing
           ? `No ${monthLabel(month)} report email was found for ${investment.name}`
           : edited
-            ? `Edited here. The report said ${fmt(investment.reported[month]) || 'nothing'}.`
+            ? `Edited here. The report said ${fmt(reported) || 'nothing'}.`
             : undefined
       }
     >
@@ -225,8 +256,10 @@ function DscrCell({ investment, month }: { investment: McKennaInvestment; month:
 }
 
 function DebtYieldCell({ investment, month }: { investment: McKennaInvestment; month: string }) {
-  const value = debtYieldFor(investment, month)
-  const inputs = investment.debtYieldInputs[month]
+  const { data } = useRealEstate()
+  const reports = data.investmentReports ?? []
+  const value = debtYieldFor(investment, month, reports)
+  const inputs = debtYieldInputsFor(investment, month, reports)
   if (value === undefined || !inputs) {
     const missing = MISSING_REPORTS[investment.id]?.includes(month)
     return <td className="num muted">{missing ? 'no report' : '—'}</td>

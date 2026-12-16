@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 import type {
   BalanceSnapshot,
   InvestmentDscr,
+  InvestmentReport,
   DataSource,
   ID,
   LedgerEntry,
@@ -86,6 +87,11 @@ export type Action =
       investmentId: string
       month: string
       value: number | undefined
+    }
+  | {
+      /** Report figures fetched from Gmail. Replaces any earlier fetch for the same investment and month. */
+      type: 'saveInvestmentReports'
+      reports: InvestmentReport[]
     }
   | { type: 'removeSamples' }
   | { type: 'replaceAll'; data: RealEstateData }
@@ -216,6 +222,12 @@ export function reducer(data: RealEstateData, action: Action): RealEstateData {
       const next: InvestmentDscr[] = value === undefined ? rest : [...rest, { investmentId, month, dscr: value }]
       return { ...data, investmentDscr: next }
     }
+    case 'saveInvestmentReports': {
+      const key = (r: InvestmentReport) => `${r.investmentId}|${r.month}`
+      const incoming = new Set(action.reports.map(key))
+      const kept = (data.investmentReports ?? []).filter((r) => !incoming.has(key(r)))
+      return { ...data, investmentReports: [...kept, ...action.reports] }
+    }
     case 'replaceAll':
       return action.data
   }
@@ -274,6 +286,7 @@ export function migrate(stored: StoredData): RealEstateData {
     loans: rest.loans ?? [],
     ledger,
     ...(rest.investmentDscr ? { investmentDscr: rest.investmentDscr } : {}),
+    ...(rest.investmentReports ? { investmentReports: rest.investmentReports } : {}),
     ...(rest.samplesSeeded !== undefined ? { samplesSeeded: rest.samplesSeeded } : {}),
   }
 }

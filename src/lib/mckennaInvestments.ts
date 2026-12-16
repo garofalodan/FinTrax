@@ -5,8 +5,13 @@
  * investor report linked from McKenna Capital's "<Property> <Month> 2026 Update" emails.
  * DSCR there is trailing-12-month (T12) as of month end. Each new month can be typed
  * into the McKenna Capital tab; edits are saved with the rest of the Real Estate data.
- * Update this file when a loan is extended or refinanced.
+ *
+ * From November 2026 on, the tab's "Refresh from Gmail" button fetches each month's reports and saves
+ * their DSCR, loan amount, T12 NOI and maturities (`InvestmentReport`); those win over the values here.
+ * Update `loanNote` in this file when a loan is extended or refinanced.
  */
+
+import type { InvestmentReport } from '../types/realEstate'
 
 export interface McKennaInvestment {
   id: string
@@ -239,10 +244,65 @@ export function monthsUntil(maturity: string, today: string): number {
  * Debt yield = T12 NOI ÷ loan amount, as a percent. Lenders currently want roughly 9–9.5% to
  * refinance or extend on a single property; the Nov 2026 portfolio refinance was sized at 6.5%.
  */
-export function debtYieldFor(investment: McKennaInvestment, month: string): number | undefined {
-  const inputs = investment.debtYieldInputs[month]
+export function debtYieldFor(
+  investment: McKennaInvestment,
+  month: string,
+  reports: InvestmentReport[] = [],
+): number | undefined {
+  const inputs = debtYieldInputsFor(investment, month, reports)
   if (!inputs || inputs.loan <= 0) return undefined
   return (inputs.noi / inputs.loan) * 100
+}
+
+/** The report fetched from Gmail for one investment and month, if any. */
+export function reportFor(reports: InvestmentReport[] = [], investmentId: string, month: string) {
+  return reports.find((r) => r.investmentId === investmentId && r.month === month)
+}
+
+/** T12 NOI and loan amount for debt yield: a fetched report wins over the figures in this file. */
+export function debtYieldInputsFor(
+  investment: McKennaInvestment,
+  month: string,
+  reports: InvestmentReport[] = [],
+): { noi: number; loan: number } | undefined {
+  const r = reportFor(reports, investment.id, month)
+  if (r?.noi !== undefined && r.loan !== undefined) return { noi: r.noi, loan: r.loan }
+  return investment.debtYieldInputs[month]
+}
+
+/** The DSCR printed in the report: a fetched report wins over the figures in this file. */
+export function reportedDscr(investment: McKennaInvestment, month: string, reports: InvestmentReport[] = []) {
+  return reportFor(reports, investment.id, month)?.dscr ?? investment.reported[month]
+}
+
+/** Months with report data: the ones in this file plus any fetched from Gmail, oldest first. */
+export function reportMonths(reports: InvestmentReport[] = []): string[] {
+  return [...new Set([...DSCR_MONTHS, ...reports.map((r) => r.month)])].sort()
+}
+
+/**
+ * Loan maturity to show: from the newest fetched report that has one (if newer than the data in
+ * this file), otherwise from this file.
+ */
+export function loanTermsFor(
+  investment: McKennaInvestment,
+  reports: InvestmentReport[] = [],
+): { maturity: string; fullyExtended?: string; fromReport?: string } {
+  const latestInFile = DSCR_MONTHS[DSCR_MONTHS.length - 1]
+  const newest = reports
+    .filter((r) => r.investmentId === investment.id && r.maturity && r.month > latestInFile)
+    .sort((a, b) => b.month.localeCompare(a.month))[0]
+  if (newest?.maturity) {
+    return { maturity: newest.maturity, fullyExtended: newest.fullyExtended, fromReport: newest.month }
+  }
+  return { maturity: investment.maturity, fullyExtended: investment.fullyExtended }
+}
+
+/** The month after `month` (YYYY-MM). */
+export function nextMonth(month: string): string {
+  const y = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }
 
 /** Refi bar Rise48 cited for Fannie Mae / Freddie Mac loans. */
@@ -280,8 +340,21 @@ export function dscrFor(
   investment: McKennaInvestment,
   month: string,
   edits: { investmentId: string; month: string; dscr: number }[] = [],
+  reports: InvestmentReport[] = [],
 ): { value?: number; edited: boolean } {
   const edit = edits.find((e) => e.investmentId === investment.id && e.month === month)
   if (edit) return { value: edit.dscr, edited: true }
-  return { value: investment.reported[month], edited: false }
+  return { value: reportedDscr(investment, month, reports), edited: false }
+}
+
+/**
+ * The month the button fetches: the newest fetched month while some investments are still missing
+ * from it, otherwise the month after the newest data.
+ */
+export function defaultRefreshMonth(reports: InvestmentReport[] = []): string {
+  const months = reportMonths(reports)
+  const newest = months[months.length - 1]
+  const fetchedNewest = reports.filter((r) => r.month === newest).length
+  if (newest > DSCR_MONTHS[DSCR_MONTHS.length - 1] && fetchedNewest < MCKENNA_INVESTMENTS.length) return newest
+  return nextMonth(newest)
 }

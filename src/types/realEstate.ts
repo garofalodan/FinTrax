@@ -140,6 +140,28 @@ export interface InvestmentDscr {
   dscr: number
 }
 
+/**
+ * Numbers read from one monthly investor report by the McKenna tab's "Refresh from Gmail" button.
+ * Empty fields could not be read from that report.
+ */
+export interface InvestmentReport {
+  /** Matches an id in lib/mckennaInvestments.ts */
+  investmentId: string
+  month: string // YYYY-MM
+  dscr?: number
+  /** Current loan amount. */
+  loan?: number
+  /** Trailing 12-month NOI (sum of the monthly figures in the report). */
+  noi?: number
+  /** Earliest current loan maturity, YYYY-MM. */
+  maturity?: string
+  /** Latest maturity if every extension is used, YYYY-MM. */
+  fullyExtended?: string
+  /** Email subject the report came from. */
+  source?: string
+  fetchedAt: string
+}
+
 /** Everything the Real Estate section stores. */
 export interface RealEstateData {
   properties: Property[]
@@ -148,6 +170,8 @@ export interface RealEstateData {
   loans: Loan[]
   /** DSCR by month for passive investments (McKenna Capital tab). */
   investmentDscr?: InvestmentDscr[]
+  /** Monthly investor report figures fetched from Gmail (McKenna Investments tab). */
+  investmentReports?: InvestmentReport[]
   /** Set once the sample properties have been added, so they are not added again after being removed. */
   samplesSeeded?: boolean
 }

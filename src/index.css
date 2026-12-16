@@ -761,3 +761,53 @@ select.cell-input {
 .watch-text {
   color: #e0a63a;
 }
+
+/* McKenna: Refresh from Gmail */
+.refresh-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.refresh-bar label.inline {
+  font-weight: 500;
+}
+.refresh-results .refresh-table {
+  margin-bottom: 12px;
+}
+.refresh-results .refresh-table td:last-child {
+  white-space: normal;
+  max-width: 320px;
+}
+.loan-updates details {
+  border-top: 1px solid var(--border);
+  padding: 8px 0;
+}
+.loan-updates summary {
+  cursor: pointer;
+}
+.loan-updates .key-points {
+  white-space: pre-line;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.setup-steps {
+  padding-left: 20px;
+  line-height: 1.6;
+}
+.setup-steps li {
+  margin-bottom: 8px;
+}
+.setup-steps .url-input {
+  width: min(520px, 100%);
+}
+.setup a,
+.loan-updates a {
+  color: var(--accent);
+}
+.refresh-results .refresh-table th:first-child,
+.refresh-results .refresh-table td:first-child {
+  text-align: left;
+}
