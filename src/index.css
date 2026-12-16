@@ -680,7 +680,7 @@ select.cell-input {
 }
 .sheet.mckenna .notes-col {
   white-space: normal;
-  min-width: 320px;
+  min-width: 260px;
   max-width: 460px;
   text-align: left;
   font-size: 12px;

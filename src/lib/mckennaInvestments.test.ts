@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RealEstateData } from '../types/realEstate'
-import { MCKENNA_INVESTMENTS, dscrFor, dscrLevel, investedTotal, monthsUntil, parseDscr } from './mckennaInvestments'
+import { MCKENNA_INVESTMENTS, dscrFor, dscrLevel, investedTotal, monthsUntil, originalTotal, parseDscr } from './mckennaInvestments'
 import { emptyData, migrate, reducer } from './realEstateStore'
 
 const meadows = MCKENNA_INVESTMENTS.find((i) => i.id === 'the-meadows')!
@@ -10,6 +10,10 @@ describe('McKenna investments', () => {
     expect(investedTotal(meadows)).toBe(100000)
     // REI MC sheet total ($1,150,460) less Palmera ($75,000) and ATM ($52,000), which are not McKenna/Rise48 deals.
     expect(MCKENNA_INVESTMENTS.reduce((sum, i) => sum + investedTotal(i), 0)).toBe(1023460)
+    // Original equals final except Broadway and Encore, which each started at $50,000.
+    expect(originalTotal(meadows)).toBe(100000)
+    expect(originalTotal(MCKENNA_INVESTMENTS.find((i) => i.id === 'broadway')!)).toBe(50000)
+    expect(MCKENNA_INVESTMENTS.reduce((sum, i) => sum + originalTotal(i), 0)).toBe(950000)
   })
 
   it('parses DSCR typed as 1.18, 1.18x or 118%', () => {
