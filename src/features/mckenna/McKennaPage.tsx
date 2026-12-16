@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MultiSelect } from '../../components/MultiSelect'
 import {
   DSCR_MONTHS,
   MCKENNA_INVESTMENTS,
@@ -7,6 +8,9 @@ import {
   debtYieldFor,
   debtYieldLevel,
   dscrLevel,
+  DSCR_TARGET,
+  DEBT_YIELD_LOW,
+  DEBT_YIELD_TARGET,
   investedTotal,
   originalTotal,
   type InvestedAmount,
@@ -24,16 +28,23 @@ const fmt = (v: number | undefined) => (v === undefined ? '' : `${v.toFixed(2)}x
 export function McKennaPage() {
   const { data } = useRealEstate()
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const [months, setMonths] = useState<string[]>(() => DSCR_MONTHS.slice(-2))
   const edits = data.investmentDscr ?? []
   const rows = [...MCKENNA_INVESTMENTS].sort((a, b) => a.maturity.localeCompare(b.maturity))
-  const latest = DSCR_MONTHS[DSCR_MONTHS.length - 1]
+  const shown = DSCR_MONTHS.filter((m) => months.includes(m))
+  // The count boxes use the latest month picked, or the latest report if none is picked.
+  const latest = shown[shown.length - 1] ?? DSCR_MONTHS[DSCR_MONTHS.length - 1]
 
-  const latestValues = rows.map((r) => dscrFor(r, latest, edits).value).filter((v): v is number => v !== undefined)
-  const below1 = latestValues.filter((v) => v < 1).length
+  const latestDscr = rows.map((r) => dscrFor(r, latest, edits).value).filter((v): v is number => v !== undefined)
+  const latestDy = rows.map((r) => debtYieldFor(r, latest)).filter((v): v is number => v !== undefined)
+  const dscrBelow = latestDscr.filter((v) => v < DSCR_TARGET).length
+  const dyBelowLow = latestDy.filter((v) => v < DEBT_YIELD_LOW).length
+  const dyBelowTarget = latestDy.filter((v) => v < DEBT_YIELD_TARGET).length
   const within12 = rows.filter((r) => monthsUntil(r.maturity, today) <= 12).length
   const next = rows[0]
   const totalInvested = rows.reduce((sum, r) => sum + investedTotal(r), 0)
   const totalOriginal = rows.reduce((sum, r) => sum + originalTotal(r), 0)
+  const at = monthLabel(latest)
 
   return (
     <div className="page">
@@ -41,39 +52,81 @@ export function McKennaPage() {
         <Stat label="Investments" value={String(rows.length)} />
         <Stat label="Original investment" value={usd(totalOriginal)} />
         <Stat label="Final investment" value={usd(totalInvested)} />
-        <Stat label={`DSCR below 1.00x (${monthLabel(latest)})`} value={`${below1} of ${latestValues.length}`} />
+        <Stat
+          label={`DSCR below 1.25x (${at})`}
+          value={`${dscrBelow} of ${latestDscr.length}`}
+          tone={dscrBelow > 0 ? 'watch' : undefined}
+        />
+        <Stat
+          label={`Debt yield below 6.5% (${at})`}
+          value={`${dyBelowLow} of ${latestDy.length}`}
+          tone={dyBelowLow > 0 ? 'bad' : undefined}
+        />
+        <Stat
+          label={`Debt yield below 9% (${at})`}
+          value={`${dyBelowTarget} of ${latestDy.length}`}
+          tone={dyBelowTarget > 0 ? 'watch' : undefined}
+        />
         <Stat label="Loans maturing within 12 months" value={String(within12)} />
         {next && <Stat label="Next maturity" value={`${monthLabel(next.maturity)} · ${next.name}`} />}
       </div>
+      <div className="toolbar">
+        <MultiSelect
+          label="Months"
+          noun="months"
+          options={DSCR_MONTHS.map((m) => ({ value: m, label: monthLabel(m) }))}
+          selected={months}
+          onChange={setMonths}
+        />
+        <span className="legend">
+          <span className="flag flag-watch">●</span> DSCR below 1.25x or debt yield below 9%
+          <span className="flag flag-bad">●</span> DSCR below 1.00x or debt yield below 6.5%
+        </span>
+      </div>
       <p className="hint">
         DSCR (debt service coverage ratio) is net operating income ÷ debt payments, trailing 12 months, from page 3 of
-        each monthly investor report emailed by McKenna Capital. Below 1.00x the property is not covering its loan
-        payments from operations; lenders usually want 1.20–1.25x. Debt yield is T12 NOI ÷ loan amount (hover a cell for the numbers); lenders currently want about 9% or more to refinance or extend a single property, and the Nov 2026 portfolio loan was sized at 6.5%. It isn't editable here. Click a DSCR cell to correct it or add the next
-        month. Sorted by loan maturity, soonest first.
+        each monthly investor report emailed by McKenna Capital. Rise48 has said Fannie Mae and Freddie Mac want 1.25x
+        or more to refinance. Debt yield is T12 NOI ÷ loan amount (hover a cell for the numbers); lenders currently
+        want about 9% or more to refinance or extend a single property, and the Nov 2026 portfolio loan was sized at
+        6.5%. Click a DSCR cell to correct it or add the next month. Sorted by loan maturity, soonest first.
       </p>
       <div className="sheet-wrap">
         <table className="sheet mckenna">
           <thead>
             <tr>
-              <th className="sticky-col">Investment</th>
-              <th>Original investment</th>
-              <th>Final investment</th>
-              <th>Loan matures</th>
-              <th>Months left</th>
-              <th>Fully extended</th>
-              <th className="notes-col">Loan notes</th>
-              {DSCR_MONTHS.map((m) => (
-                <th key={m} title="DSCR on top; debt yield (T12 NOI ÷ loan amount) underneath">
-                  <div>{monthLabel(m)}</div>
-                  <div className="muted small-text">DSCR · debt yield</div>
+              <th className="sticky-col" rowSpan={2}>Investment</th>
+              <th rowSpan={2}>Original investment</th>
+              <th rowSpan={2}>Final investment</th>
+              <th rowSpan={2}>Loan matures</th>
+              <th rowSpan={2}>Months left</th>
+              <th rowSpan={2}>Fully extended</th>
+              {shown.length > 0 && (
+                <th colSpan={shown.length + 1} className="group-head">
+                  DSCR
                 </th>
+              )}
+              {shown.length > 0 && (
+                <th colSpan={shown.length} className="group-head" title="T12 NOI ÷ loan amount">
+                  Debt yield
+                </th>
+              )}
+              <th className="notes-col" rowSpan={2}>Loan notes</th>
+            </tr>
+            <tr>
+              {shown.map((m) => (
+                <th key={`d${m}`}>{monthLabel(m)}</th>
               ))}
-              <th title={`Change from ${monthLabel(DSCR_MONTHS[0])} to ${monthLabel(latest)}`}>Trend</th>
+              {shown.length > 0 && (
+                <th title={`DSCR change from ${monthLabel(shown[0])} to ${monthLabel(latest)}`}>Trend</th>
+              )}
+              {shown.map((m) => (
+                <th key={`y${m}`}>{monthLabel(m)}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <Row key={r.id} investment={r} today={today} />
+              <Row key={r.id} investment={r} today={today} months={shown} />
             ))}
           </tbody>
         </table>
@@ -82,10 +135,10 @@ export function McKennaPage() {
   )
 }
 
-function Row({ investment, today }: { investment: McKennaInvestment; today: string }) {
+function Row({ investment, today, months }: { investment: McKennaInvestment; today: string; months: string[] }) {
   const { data } = useRealEstate()
   const edits = data.investmentDscr ?? []
-  const values = DSCR_MONTHS.map((m) => dscrFor(investment, m, edits).value)
+  const values = months.map((m) => dscrFor(investment, m, edits).value)
   const first = values.find((v) => v !== undefined)
   const last = [...values].reverse().find((v) => v !== undefined)
   const change = first !== undefined && last !== undefined && values.filter((v) => v !== undefined).length > 1 ? last - first : undefined
@@ -100,17 +153,22 @@ function Row({ investment, today }: { investment: McKennaInvestment; today: stri
       <AmountCell amounts={investment.original ?? investment.invested} />
       <AmountCell amounts={investment.invested} />
       <td className="num">{monthLabel(investment.maturity)}</td>
-      <td className={left <= 6 ? 'num negative strong-text' : left <= 12 ? 'num dscr-watch' : 'num'}>
+      <td className={left <= 6 ? 'num negative strong-text' : left <= 12 ? 'num watch-text' : 'num'}>
         {left < 0 ? 'Past due' : left}
       </td>
       <td className="num">{investment.fullyExtended ? monthLabel(investment.fullyExtended) : '—'}</td>
-      <td className="notes-col">{investment.loanNote}</td>
-      {DSCR_MONTHS.map((m) => (
+      {months.map((m) => (
         <DscrCell key={m} investment={investment} month={m} />
       ))}
-      <td className={change === undefined ? 'num muted' : change < 0 ? 'num negative' : 'num'}>
-        {change === undefined ? '—' : `${change > 0 ? '▲' : change < 0 ? '▼' : '■'} ${Math.abs(change).toFixed(2)}`}
-      </td>
+      {months.length > 0 && (
+        <td className={change === undefined ? 'num muted' : change < 0 ? 'num negative' : 'num'}>
+          {change === undefined ? '—' : `${change > 0 ? '▲' : change < 0 ? '▼' : '■'} ${Math.abs(change).toFixed(2)}`}
+        </td>
+      )}
+      {months.map((m) => (
+        <DebtYieldCell key={m} investment={investment} month={m} />
+      ))}
+      <td className="notes-col">{investment.loanNote}</td>
     </tr>
   )
 }
@@ -161,22 +219,35 @@ function DscrCell({ investment, month }: { investment: McKennaInvestment; month:
         }}
       />
       {edited && <span className="badge">edited</span>}
-      <DebtYield investment={investment} month={month} />
+      {level && level !== 'ok' && <Flag level={level} title={level === 'bad' ? 'Below 1.00x' : 'Below 1.25x'} />}
     </td>
   )
 }
 
-function DebtYield({ investment, month }: { investment: McKennaInvestment; month: string }) {
+function DebtYieldCell({ investment, month }: { investment: McKennaInvestment; month: string }) {
   const value = debtYieldFor(investment, month)
   const inputs = investment.debtYieldInputs[month]
-  if (value === undefined || !inputs) return <div className="debt-yield muted">—</div>
+  if (value === undefined || !inputs) {
+    const missing = MISSING_REPORTS[investment.id]?.includes(month)
+    return <td className="num muted">{missing ? 'no report' : '—'}</td>
+  }
+  const level = debtYieldLevel(value)
   return (
-    <div
-      className={`debt-yield debt-yield-${debtYieldLevel(value)}`}
+    <td
+      className={`num cell-flagged dscr-${level}`}
       title={`Debt yield: T12 NOI ${usd(inputs.noi)} ÷ loan ${usd(inputs.loan)}`}
     >
-      {value.toFixed(1)}% DY
-    </div>
+      {level !== 'ok' && <Flag level={level} title={level === 'bad' ? 'Below 6.5%' : 'Below 9%'} />}
+      {value.toFixed(1)}%
+    </td>
+  )
+}
+
+function Flag({ level, title }: { level: 'bad' | 'watch'; title: string }) {
+  return (
+    <span className={`flag flag-${level}`} title={title} aria-label={title}>
+      ●
+    </span>
   )
 }
 
@@ -192,15 +263,17 @@ function AmountCell({ amounts }: { amounts: InvestedAmount[] }) {
           </div>
         ))
       ) : (
-        <div className="muted small-text">Class {amounts[0]?.shareClass}</div>
+        <div className="muted small-text">
+          Class {amounts[0]?.shareClass} {amounts[0] && usd(amounts[0].amount)}
+        </div>
       )}
     </td>
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, tone }: { label: string; value: string; tone?: 'bad' | 'watch' }) {
   return (
-    <div className="stat">
+    <div className={tone ? `stat stat-${tone}` : 'stat'}>
       <div className="stat-label">{label}</div>
       <div className="stat-value">{value}</div>
     </div>
