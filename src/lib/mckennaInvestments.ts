@@ -20,6 +20,11 @@ export interface McKennaInvestment {
   loanNote: string
   /** DSCR by month (YYYY-MM) as printed in the investor reports. */
   reported: Record<string, number>
+  /**
+   * T12 NOI and current loan amount by month, from pages 6 and 7 of each investor report
+   * (page 7 charts monthly NOI; the 12 months are summed here). Used for debt yield.
+   */
+  debtYieldInputs: Record<string, { noi: number; loan: number }>
   /** Dan's investment by share class, from the "REI MC" sheet of his spreadsheet. */
   invested: InvestedAmount[]
   /**
@@ -67,6 +72,11 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2031-11',
     loanNote: PORTFOLIO_REFI,
     reported: { '2026-08': 1.46, '2026-09': 1.43, '2026-10': 1.46 },
+    debtYieldInputs: {
+      '2026-08': { noi: 1150447, loan: 14756777 },
+      '2026-09': { noi: 1123995, loan: 14794537 },
+      '2026-10': { noi: 1145488, loan: 15887530 },
+    },
     invested: [{ shareClass: 'A', amount: 50000, date: '2022-08' }, { shareClass: 'B', amount: 50000, date: '2022-08' }],
   },
   {
@@ -77,6 +87,11 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2031-11',
     loanNote: PORTFOLIO_REFI,
     reported: { '2026-08': 1.43, '2026-09': 1.44, '2026-10': 1.38 },
+    debtYieldInputs: {
+      '2026-08': { noi: 1220522, loan: 17910777 },
+      '2026-09': { noi: 1239327, loan: 17843932 },
+      '2026-10': { noi: 1249835, loan: 18740498 },
+    },
     invested: [{ shareClass: 'B', amount: 100000, date: '2023-05' }],
   },
   {
@@ -87,6 +102,11 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2031-11',
     loanNote: PORTFOLIO_REFI,
     reported: { '2026-08': 1.28, '2026-09': 1.22, '2026-10': 1.17 },
+    debtYieldInputs: {
+      '2026-08': { noi: 2551502, loan: 31463451 },
+      '2026-09': { noi: 2531584, loan: 31547804 },
+      '2026-10': { noi: 2517313, loan: 33298298 },
+    },
     invested: [{ shareClass: 'B', amount: 100000, date: '2023-04' }],
   },
   {
@@ -97,6 +117,11 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2029-09',
     loanNote: 'Matures September 2027, with an extension option through September 2029.',
     reported: { '2026-08': 1.04, '2026-09': 1.1, '2026-10': 1.11 },
+    debtYieldInputs: {
+      '2026-08': { noi: 811849, loan: 16687587 },
+      '2026-09': { noi: 873172, loan: 16575202 },
+      '2026-10': { noi: 894504, loan: 16557940 },
+    },
     invested: [{ shareClass: 'B', amount: 50000, date: '2024-08' }],
   },
   {
@@ -107,6 +132,11 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     loanNote:
       'Harbor Group loan modified in September 2026: extended to October 2027 and converted to a 6.4% fixed rate (no rate cap needed).',
     reported: { '2026-08': 1.06, '2026-09': 1.03, '2026-10': 0.99 },
+    debtYieldInputs: {
+      '2026-08': { noi: 2803960, loan: 43466030 },
+      '2026-09': { noi: 2737228, loan: 43509584 },
+      '2026-10': { noi: 2697607, loan: 43695570 },
+    },
     invested: [{ shareClass: 'B', amount: 100000, date: '2021-09' }],
   },
   {
@@ -117,6 +147,11 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2031-11',
     loanNote: PORTFOLIO_REFI,
     reported: { '2026-08': 0.96, '2026-09': 0.91, '2026-10': 0.86 },
+    debtYieldInputs: {
+      '2026-08': { noi: 3171718, loan: 65487428 },
+      '2026-09': { noi: 3156046, loan: 65725170 },
+      '2026-10': { noi: 3103296, loan: 68887863 },
+    },
     invested: [{ shareClass: 'A', amount: 43776, date: '2022-05' }, { shareClass: 'B', amount: 43776, date: '2022-05' }],
     original: [{ shareClass: 'A', amount: 25000, date: '2022-05' }, { shareClass: 'B', amount: 25000, date: '2022-05' }],
   },
@@ -129,6 +164,11 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     loanNote:
       'Matures February 2028, with an extension option through February 2030 (per the October 2026 report; a September 2025 capital call email had said August 2029).',
     reported: { '2026-08': 0.89, '2026-09': 0.88, '2026-10': 0.87 },
+    debtYieldInputs: {
+      '2026-08': { noi: 3858469, loan: 75848185 },
+      '2026-09': { noi: 3793851, loan: 75965167 },
+      '2026-10': { noi: 3749160, loan: 76108748 },
+    },
     invested: [{ shareClass: 'A', amount: 42954, date: '2022-07' }, { shareClass: 'B', amount: 42954, date: '2022-07' }],
     original: [{ shareClass: 'A', amount: 25000, date: '2022-07' }, { shareClass: 'B', amount: 25000, date: '2022-07' }],
   },
@@ -140,6 +180,11 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     loanNote:
       'Greystone extended the loan 12 months in September 2026 and waived the DSCR and debt yield covenants. The report says it matures September 2027; the Nov 30, 2026 email says the end of August 2027.',
     reported: { '2026-08': 0.86, '2026-09': 0.91, '2026-10': 0.83 },
+    debtYieldInputs: {
+      '2026-08': { noi: 1189411, loan: 24061880 },
+      '2026-09': { noi: 1327629, loan: 24009637 },
+      '2026-10': { noi: 1269651, loan: 23946323 },
+    },
     invested: [{ shareClass: 'B', amount: 100000, date: '2023-01' }],
   },
   {
@@ -150,6 +195,11 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2028-04',
     loanNote: 'Matures April 2027, with an extension option through April 2028.',
     reported: { '2026-08': 0.63, '2026-09': 0.63, '2026-10': 0.62 },
+    debtYieldInputs: {
+      '2026-08': { noi: 2169399, loan: 46542082 },
+      '2026-09': { noi: 2153588, loan: 46784876 },
+      '2026-10': { noi: 2115296, loan: 46355742 },
+    },
     invested: [{ shareClass: 'A', amount: 50000, date: '2022-03' }, { shareClass: 'B', amount: 50000, date: '2022-03' }],
   },
   {
@@ -161,6 +211,10 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     loanNote:
       'Three loans: Rise Canyon West matures April 2027; Rise North Mountain and Rise at the Palms mature May 2027, each with an extension option through May 2028.',
     reported: { '2026-08': 0.64, '2026-10': 0.59 },
+    debtYieldInputs: {
+      '2026-08': { noi: 2416311, loan: 70176838 },
+      '2026-10': { noi: 2283233, loan: 71109573 },
+    },
     invested: [{ shareClass: 'A', amount: 100000, date: '2022-03' }, { shareClass: 'B', amount: 100000, date: '2022-03' }],
   },
 ]
@@ -181,6 +235,22 @@ export function monthsUntil(maturity: string, today: string): number {
  * How healthy a DSCR is. Lenders typically want 1.20–1.25x or more;
  * below 1.00x the property is not covering its debt payments from operations.
  */
+/**
+ * Debt yield = T12 NOI ÷ loan amount, as a percent. Lenders currently want roughly 9–9.5% to
+ * refinance or extend on a single property; the Nov 2026 portfolio refinance was sized at 6.5%.
+ */
+export function debtYieldFor(investment: McKennaInvestment, month: string): number | undefined {
+  const inputs = investment.debtYieldInputs[month]
+  if (!inputs || inputs.loan <= 0) return undefined
+  return (inputs.noi / inputs.loan) * 100
+}
+
+export function debtYieldLevel(pct: number): 'bad' | 'watch' | 'ok' {
+  if (pct < 6.5) return 'bad'
+  if (pct < 9) return 'watch'
+  return 'ok'
+}
+
 export function dscrLevel(dscr: number): 'bad' | 'watch' | 'ok' {
   if (dscr < 1) return 'bad'
   if (dscr < 1.25) return 'watch'

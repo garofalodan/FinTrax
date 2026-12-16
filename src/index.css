@@ -680,7 +680,7 @@ select.cell-input {
 }
 .sheet.mckenna .notes-col {
   white-space: normal;
-  min-width: 260px;
+  min-width: 240px;
   max-width: 460px;
   text-align: left;
   font-size: 12px;
@@ -698,4 +698,16 @@ select.cell-input {
 }
 .small-text {
   font-size: 12px;
+}
+
+.sheet.mckenna .debt-yield {
+  padding: 0 10px 6px;
+  text-align: right;
+  font-size: 12px;
+}
+.debt-yield-bad {
+  color: var(--negative);
+}
+.debt-yield-watch {
+  color: #e0a63a;
 }
