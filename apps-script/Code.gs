@@ -98,7 +98,11 @@ function date_(m) {
 
 function parts_(part, mime, out) {
   if (part.mimeType === mime && part.body && part.body.data) {
-    out.push(Utilities.newBlob(Utilities.base64DecodeWebSafe(part.body.data)).getDataAsString('UTF-8'))
+    // The advanced Gmail service usually hands back body data as bytes already decoded; older
+    // runtimes return a web-safe base64 string instead.
+    const data = part.body.data
+    const bytes = typeof data === 'string' ? Utilities.base64DecodeWebSafe(data) : data
+    out.push(Utilities.newBlob(bytes).getDataAsString('UTF-8'))
   }
   ;(part.parts || []).forEach(function (p) { parts_(p, mime, out) })
   return out
