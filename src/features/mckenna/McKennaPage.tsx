@@ -5,6 +5,7 @@ import {
   MISSING_REPORTS,
   dscrFor,
   dscrLevel,
+  investedTotal,
   monthLabel,
   monthsUntil,
   parseDscr,
@@ -12,6 +13,7 @@ import {
 } from '../../lib/mckennaInvestments'
 import { useRealEstate } from '../../lib/realEstateStore'
 
+const usd = (v: number) => v.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 const fmt = (v: number | undefined) => (v === undefined ? '' : `${v.toFixed(2)}x`)
 
 /** McKenna Capital passive investments: loan maturity and DSCR for the last three reports. */
@@ -26,11 +28,13 @@ export function McKennaPage() {
   const below1 = latestValues.filter((v) => v < 1).length
   const within12 = rows.filter((r) => monthsUntil(r.maturity, today) <= 12).length
   const next = rows[0]
+  const totalInvested = rows.reduce((sum, r) => sum + investedTotal(r), 0)
 
   return (
     <div className="page">
       <div className="stats">
         <Stat label="Investments" value={String(rows.length)} />
+        <Stat label="Total invested" value={usd(totalInvested)} />
         <Stat label={`DSCR below 1.00x (${monthLabel(latest)})`} value={`${below1} of ${latestValues.length}`} />
         <Stat label="Loans maturing within 12 months" value={String(within12)} />
         {next && <Stat label="Next maturity" value={`${monthLabel(next.maturity)} · ${next.name}`} />}
@@ -46,6 +50,7 @@ export function McKennaPage() {
           <thead>
             <tr>
               <th className="sticky-col">Investment</th>
+              <th>Invested</th>
               <th>Loan matures</th>
               <th>Months left</th>
               <th>Fully extended</th>
@@ -81,6 +86,18 @@ function Row({ investment, today }: { investment: McKennaInvestment; today: stri
       <td className="sticky-col">
         <div className="strong-text">{investment.name}</div>
         <div className="muted small-text">{investment.location}</div>
+      </td>
+      <td className="num">
+        <div>{usd(investedTotal(investment))}</div>
+        {investment.invested.length > 1 ? (
+          investment.invested.map((i) => (
+            <div key={i.shareClass} className="muted small-text">
+              Class {i.shareClass} {usd(i.amount)}
+            </div>
+          ))
+        ) : (
+          <div className="muted small-text">Class {investment.invested[0]?.shareClass}</div>
+        )}
       </td>
       <td className="num">{monthLabel(investment.maturity)}</td>
       <td className={left <= 6 ? 'num negative strong-text' : left <= 12 ? 'num dscr-watch' : 'num'}>
