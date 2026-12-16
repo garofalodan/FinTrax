@@ -20,6 +20,13 @@ export interface McKennaInvestment {
   loanNote: string
   /** DSCR by month (YYYY-MM) as printed in the investor reports. */
   reported: Record<string, number>
+  /** Dan's investment by share class, from the "REI MC" sheet of his spreadsheet. */
+  invested: { shareClass: 'A' | 'B'; amount: number; date: string }[]
+}
+
+/** Total invested across share classes. */
+export function investedTotal(investment: McKennaInvestment): number {
+  return investment.invested.reduce((sum, i) => sum + i.amount, 0)
 }
 
 /** The three most recent months with investor reports (October 2026 reports arrived Dec 3, 2026). */
@@ -42,6 +49,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2031-11',
     loanNote: PORTFOLIO_REFI,
     reported: { '2026-08': 1.46, '2026-09': 1.43, '2026-10': 1.46 },
+    invested: [{ shareClass: 'A', amount: 50000, date: '2022-08' }, { shareClass: 'B', amount: 50000, date: '2022-08' }],
   },
   {
     id: 'oak-creek',
@@ -51,6 +59,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2031-11',
     loanNote: PORTFOLIO_REFI,
     reported: { '2026-08': 1.43, '2026-09': 1.44, '2026-10': 1.38 },
+    invested: [{ shareClass: 'B', amount: 100000, date: '2023-05' }],
   },
   {
     id: 'bedford-lake',
@@ -60,6 +69,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2031-11',
     loanNote: PORTFOLIO_REFI,
     reported: { '2026-08': 1.28, '2026-09': 1.22, '2026-10': 1.17 },
+    invested: [{ shareClass: 'B', amount: 100000, date: '2023-04' }],
   },
   {
     id: 'highland-park',
@@ -69,6 +79,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2029-09',
     loanNote: 'Matures September 2027, with an extension option through September 2029.',
     reported: { '2026-08': 1.04, '2026-09': 1.1, '2026-10': 1.11 },
+    invested: [{ shareClass: 'B', amount: 50000, date: '2024-08' }],
   },
   {
     id: 'parkside',
@@ -78,6 +89,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     loanNote:
       'Harbor Group loan modified in September 2026: extended to October 2027 and converted to a 6.4% fixed rate (no rate cap needed).',
     reported: { '2026-08': 1.06, '2026-09': 1.03, '2026-10': 0.99 },
+    invested: [{ shareClass: 'B', amount: 100000, date: '2021-09' }],
   },
   {
     id: 'broadway',
@@ -87,6 +99,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2031-11',
     loanNote: PORTFOLIO_REFI,
     reported: { '2026-08': 0.96, '2026-09': 0.91, '2026-10': 0.86 },
+    invested: [{ shareClass: 'A', amount: 43776, date: '2022-05' }, { shareClass: 'B', amount: 43776, date: '2022-05' }],
   },
   {
     id: 'encore',
@@ -97,6 +110,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     loanNote:
       'Matures February 2028, with an extension option through February 2030 (per the October 2026 report; a September 2025 capital call email had said August 2029).',
     reported: { '2026-08': 0.89, '2026-09': 0.88, '2026-10': 0.87 },
+    invested: [{ shareClass: 'A', amount: 42954, date: '2022-07' }, { shareClass: 'B', amount: 42954, date: '2022-07' }],
   },
   {
     id: 'highland-meadows',
@@ -106,6 +120,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     loanNote:
       'Greystone extended the loan 12 months in September 2026 and waived the DSCR and debt yield covenants. The report says it matures September 2027; the Nov 30, 2026 email says the end of August 2027.',
     reported: { '2026-08': 0.86, '2026-09': 0.91, '2026-10': 0.83 },
+    invested: [{ shareClass: 'B', amount: 100000, date: '2023-01' }],
   },
   {
     id: 'country-club',
@@ -115,6 +130,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     fullyExtended: '2028-04',
     loanNote: 'Matures April 2027, with an extension option through April 2028.',
     reported: { '2026-08': 0.63, '2026-09': 0.63, '2026-10': 0.62 },
+    invested: [{ shareClass: 'A', amount: 50000, date: '2022-03' }, { shareClass: 'B', amount: 50000, date: '2022-03' }],
   },
   {
     id: 'phoenix-portfolio',
@@ -125,6 +141,7 @@ export const MCKENNA_INVESTMENTS: McKennaInvestment[] = [
     loanNote:
       'Three loans: Rise Canyon West matures April 2027; Rise North Mountain and Rise at the Palms mature May 2027, each with an extension option through May 2028.',
     reported: { '2026-08': 0.64, '2026-10': 0.59 },
+    invested: [{ shareClass: 'A', amount: 100000, date: '2022-03' }, { shareClass: 'B', amount: 100000, date: '2022-03' }],
   },
 ]
 
