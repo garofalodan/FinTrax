@@ -245,15 +245,22 @@ export function debtYieldFor(investment: McKennaInvestment, month: string): numb
   return (inputs.noi / inputs.loan) * 100
 }
 
+/** Refi bar Rise48 cited for Fannie Mae / Freddie Mac loans. */
+export const DSCR_TARGET = 1.25
+/** What the Nov 2026 portfolio loan was sized at. */
+export const DEBT_YIELD_LOW = 6.5
+/** What lenders want to extend or refinance a single property. */
+export const DEBT_YIELD_TARGET = 9
+
 export function debtYieldLevel(pct: number): 'bad' | 'watch' | 'ok' {
-  if (pct < 6.5) return 'bad'
-  if (pct < 9) return 'watch'
+  if (pct < DEBT_YIELD_LOW) return 'bad'
+  if (pct < DEBT_YIELD_TARGET) return 'watch'
   return 'ok'
 }
 
 export function dscrLevel(dscr: number): 'bad' | 'watch' | 'ok' {
   if (dscr < 1) return 'bad'
-  if (dscr < 1.25) return 'watch'
+  if (dscr < DSCR_TARGET) return 'watch'
   return 'ok'
 }
 

@@ -15,6 +15,11 @@ describe('McKenna investments', () => {
     expect(debtYieldLevel(5.0)).toBe('bad')
     expect(debtYieldLevel(7.6)).toBe('watch')
     expect(debtYieldLevel(9.2)).toBe('ok')
+    // Boundaries: 6.5% and 9% themselves are not flagged as below.
+    expect(debtYieldLevel(6.5)).toBe('watch')
+    expect(debtYieldLevel(9)).toBe('ok')
+    expect(dscrLevel(1.25)).toBe('ok')
+    expect(dscrLevel(1.24)).toBe('watch')
   })
 
   it('totals invested amounts by share class', () => {
