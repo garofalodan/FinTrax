@@ -4,6 +4,8 @@ import {
   MCKENNA_INVESTMENTS,
   MISSING_REPORTS,
   dscrFor,
+  debtYieldFor,
+  debtYieldLevel,
   dscrLevel,
   investedTotal,
   originalTotal,
@@ -46,7 +48,7 @@ export function McKennaPage() {
       <p className="hint">
         DSCR (debt service coverage ratio) is net operating income ÷ debt payments, trailing 12 months, from page 3 of
         each monthly investor report emailed by McKenna Capital. Below 1.00x the property is not covering its loan
-        payments from operations; lenders usually want 1.20–1.25x. Click a DSCR cell to correct it or add the next
+        payments from operations; lenders usually want 1.20–1.25x. Debt yield is T12 NOI ÷ loan amount (hover a cell for the numbers); lenders currently want about 9% or more to refinance or extend a single property, and the Nov 2026 portfolio loan was sized at 6.5%. It isn't editable here. Click a DSCR cell to correct it or add the next
         month. Sorted by loan maturity, soonest first.
       </p>
       <div className="sheet-wrap">
@@ -61,7 +63,10 @@ export function McKennaPage() {
               <th>Fully extended</th>
               <th className="notes-col">Loan notes</th>
               {DSCR_MONTHS.map((m) => (
-                <th key={m}>DSCR {monthLabel(m)}</th>
+                <th key={m} title="DSCR on top; debt yield (T12 NOI ÷ loan amount) underneath">
+                  <div>{monthLabel(m)}</div>
+                  <div className="muted small-text">DSCR · debt yield</div>
+                </th>
               ))}
               <th title={`Change from ${monthLabel(DSCR_MONTHS[0])} to ${monthLabel(latest)}`}>Trend</th>
             </tr>
@@ -156,7 +161,22 @@ function DscrCell({ investment, month }: { investment: McKennaInvestment; month:
         }}
       />
       {edited && <span className="badge">edited</span>}
+      <DebtYield investment={investment} month={month} />
     </td>
+  )
+}
+
+function DebtYield({ investment, month }: { investment: McKennaInvestment; month: string }) {
+  const value = debtYieldFor(investment, month)
+  const inputs = investment.debtYieldInputs[month]
+  if (value === undefined || !inputs) return <div className="debt-yield muted">—</div>
+  return (
+    <div
+      className={`debt-yield debt-yield-${debtYieldLevel(value)}`}
+      title={`Debt yield: T12 NOI ${usd(inputs.noi)} ÷ loan ${usd(inputs.loan)}`}
+    >
+      {value.toFixed(1)}% DY
+    </div>
   )
 }
 

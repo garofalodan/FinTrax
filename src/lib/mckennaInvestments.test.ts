@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { RealEstateData } from '../types/realEstate'
-import { MCKENNA_INVESTMENTS, dscrFor, dscrLevel, investedTotal, monthsUntil, originalTotal, parseDscr } from './mckennaInvestments'
+import { MCKENNA_INVESTMENTS, debtYieldFor, debtYieldLevel, dscrFor, dscrLevel, investedTotal, monthsUntil, originalTotal, parseDscr } from './mckennaInvestments'
 import { emptyData, migrate, reducer } from './realEstateStore'
 
 const meadows = MCKENNA_INVESTMENTS.find((i) => i.id === 'the-meadows')!
 
 describe('McKenna investments', () => {
+  it('computes debt yield as T12 NOI over loan amount', () => {
+    // Rise at The Meadows, Aug 2026: T12 NOI $1,150,447 on a $14,756,777 loan.
+    expect(debtYieldFor(meadows, '2026-08')).toBeCloseTo(7.8, 1)
+    // Phoenix Portfolio has no September report.
+    const phoenix = MCKENNA_INVESTMENTS.find((i) => i.id === 'phoenix-portfolio')!
+    expect(debtYieldFor(phoenix, '2026-09')).toBeUndefined()
+    expect(debtYieldLevel(5.0)).toBe('bad')
+    expect(debtYieldLevel(7.6)).toBe('watch')
+    expect(debtYieldLevel(9.2)).toBe('ok')
+  })
+
   it('totals invested amounts by share class', () => {
     expect(investedTotal(meadows)).toBe(100000)
     // REI MC sheet total ($1,150,460) less Palmera ($75,000) and ATM ($52,000), which are not McKenna/Rise48 deals.
